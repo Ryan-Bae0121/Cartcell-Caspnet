@@ -117,6 +117,14 @@ yte = test_dp.labels
 kf = KFold(n_splits=5, shuffle=True, random_state=c2["seed"])
 folds = list(kf.split(np.arange(len(train_dp.labels))))
 
+# The head carries two Dropout(.5) layers and a random init, so a single draw is
+# a sample, not a measurement. The gradient-scale probe reported 667x from one
+# unseeded draw and did not reproduce (median 1.60, range [0.30, 129]); that is
+# the error this guards against. Features are extracted once per (case, fold) --
+# eval mode, no dropout, fully deterministic -- and only the head training
+# repeats, so extra seeds are nearly free.
+SEEDS = [0, 1, 2, 3, 4]
+
 CASES = [
     ("Phase2 trunk + Phase2 head", c2, build2,
      "reports_phase2_gpu600/checkpoints/phase2_fold%d.pt", False),
@@ -128,8 +136,11 @@ CASES = [
 
 out.write("HEAD_NORM=%s\n\n" % NORM)
 
+summary = {}
+
 for tag, cfg, build, ckpt_fmt, use_full in CASES:
-    res = []
+    # per_seed[s] = list of (auroc, auprc) over the 5 folds for that head seed
+    per_seed = {s: [] for s in SEEDS}
     for k in range(5):
         m = build(cfg).to(DEV)
         m.load_state_dict(torch.load(ckpt_fmt % k, map_location=DEV,
@@ -138,14 +149,47 @@ for tag, cfg, build, ckpt_fmt, use_full in CASES:
         Fte = feats(m, test_dp, use_full)
         if k == 0:
             out.write("  %-34s feature scale: mean|x| %.4f  std %.4f  "
-                      "rownorm %.3f\n"
+                      "rownorm %.3f  (dim %d)\n"
                       % (tag, Ftr.abs().mean(), Ftr.std(),
-                         Ftr.norm(dim=1).mean()))
+                         Ftr.norm(dim=1).mean(), Ftr.shape[1]))
         tr, va = folds[k]
-        a, p = train_head(Ftr[tr], train_dp.labels[tr],
-                          Ftr[va], train_dp.labels[va], Fte, yte, seed=42 + k)
-        res.append((a, p))
-        out.write("  %-34s fold %d  AUROC %.4f  AUPRC %.4f  (dim %d)\n"
-                  % (tag, k, a, p, Ftr.shape[1]))
-    A = float(np.mean([r[0] for r in res])); P = float(np.mean([r[1] for r in res]))
-    out.write("%-36s MEAN AUROC %.4f  AUPRC %.4f\n\n" % (tag, A, P))
+        for s in SEEDS:
+            a, p = train_head(Ftr[tr], train_dp.labels[tr],
+                              Ftr[va], train_dp.labels[va], Fte, yte, seed=s)
+            per_seed[s].append((a, p))
+        out.write("  %-34s fold %d  AUROC %s | AUPRC %s\n"
+                  % (tag, k,
+                     " ".join("%.4f" % per_seed[s][k][0] for s in SEEDS),
+                     " ".join("%.4f" % per_seed[s][k][1] for s in SEEDS)))
+
+    # One number per seed = the per-fold mean for that seed. The spread across
+    # seeds is the uncertainty that a single draw hides.
+    As = [float(np.mean([r[0] for r in per_seed[s]])) for s in SEEDS]
+    Ps = [float(np.mean([r[1] for r in per_seed[s]])) for s in SEEDS]
+    summary[tag] = (As, Ps)
+    out.write("%-36s per-fold mean by seed: AUROC %s | AUPRC %s\n"
+              % (tag, " ".join("%.4f" % x for x in As),
+                 " ".join("%.4f" % x for x in Ps)))
+    out.write("%-36s AUROC %.4f [%.4f, %.4f]   AUPRC %.4f [%.4f, %.4f]"
+              "   (mean over %d seeds [min, max])\n\n"
+              % (tag, np.mean(As), min(As), max(As),
+                 np.mean(Ps), min(Ps), max(Ps), len(SEEDS)))
+
+# The gap is the quantity the document actually claims, so bound IT across
+# seeds, not just each side separately: pair the seeds, since a seed that makes
+# one head lucky need not make the other lucky.
+k2 = "Phase2 trunk + Phase2 head"
+k3 = "Phase3 trunk + Phase2 head"
+if k2 in summary and k3 in summary:
+    dA = [summary[k2][0][i] - summary[k3][0][i] for i in range(len(SEEDS))]
+    dP = [summary[k2][1][i] - summary[k3][1][i] for i in range(len(SEEDS))]
+    out.write("GAP Phase2 - Phase3 trunk, same head, seed-paired:\n")
+    out.write("  AUROC  %s   -> mean %+.4f [%+.4f, %+.4f]\n"
+              % (" ".join("%+.4f" % x for x in dA), np.mean(dA),
+                 min(dA), max(dA)))
+    out.write("  AUPRC  %s   -> mean %+.4f [%+.4f, %+.4f]\n"
+              % (" ".join("%+.4f" % x for x in dP), np.mean(dP),
+                 min(dP), max(dP)))
+    out.write("  sign stable across seeds: AUROC %s  AUPRC %s\n"
+              % (all(x > 0 for x in dA) or all(x < 0 for x in dA),
+                 all(x > 0 for x in dP) or all(x < 0 for x in dP)))
