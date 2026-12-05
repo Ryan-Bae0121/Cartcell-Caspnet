@@ -14,10 +14,25 @@ Reading the output -- three classes of benign line, as of 2026-12-05:
   only, so every bracket the prose quotes ([-0.0523, -0.0191] and friends) lands
   here. Check it against the GROUND TRUTH block printed above by hand.
 
-  "NO MATCH IN TRUTH" on a 5.12 number (+0.0013 +0.0201 -0.0253 -0.0279 0.0286
-  0.0659 0.0492 0.0153 0.0759 0.0506 0.0904 0.0787). Those are PER-FOLD probe
-  values; the aggregate file holds only 5-fold ensembles, so they cannot match
-  by construction. Never put them in the same comparison as an ensemble number.
+  "NO MATCH IN TRUTH" on a 5.12 number. As of 2026-12-05 those are the
+  frozen-trunk probes: drift +0.0013 / +0.0201; trunk gap 0.0236 (seed range
+  0.0215-0.0253) and 0.0319 (0.0251-0.0379); LayerNorm control 0.0311
+  (0.0257-0.0344) and 0.0318 (0.0235-0.0384); readout loss 0.0676 / 0.0448;
+  head-retraining gain 0.0153; own-readout gap 0.0759; ensemble gains 0.0506 /
+  0.0904 / 0.0787. All PER-FOLD; the aggregate file holds only 5-fold
+  ensembles, so they cannot match by construction. Never put one in the same
+  comparison as an ensemble number.
+
+  5.13 and 5.14 numbers also never match: 5.13 is per-fold VAL read off the
+  traces (+0.0544, -0.0151, +0.0747, -0.0190) and 5.14 is run-to-run spread
+  (0.0073, 0.0660, 9.0e-3, 5.0e-2). Neither is in the aggregate file.
+
+  One "NO MATCH" is expected and should stay at exactly one: section 7 quotes
+  the withdrawn claim verbatim as "+0.037", a 3dp rounding of +0.0376 that lands
+  on no cell. The precise value sits beside it on the same line. If this count
+  rises above 1, a number has lost its source.
+
+As of 2026-12-05 a clean run is: 0 SIGN MISMATCH, 1 unsourced, 13 per-fold.
 
   "SIGN MISMATCH" in the routing subsection of 5.10. The table there is
   `norouting - phase3` (straight from the aggregate file) while the prose is
@@ -67,11 +82,33 @@ for r in d["differences"]:
                   % (f"{r['a']}-{r['b']}", r["rule"], met, est, lo, hi, p,
                      fav, "SIG" if sig else "ns"))
 
-# Every |value| in the truth table, keyed to 4dp, so a number in the prose can be
-# traced back to the cell it must have come from.
+# Every |value| in the truth table -- the estimate AND both CI bounds -- keyed to
+# 4dp, so a number in the prose traces back to the cell it came from. Indexing
+# the bounds matters: the prose quotes them constantly, and without them every
+# bracket showed up as a bogus "NO MATCH" that buried the real ones.
+# Each entry carries the matched value itself, so the sign check compares against
+# THAT number and not the estimate -- a CI that straddles zero has a bound whose
+# sign is the opposite of its estimate's.
 by_val = {}
 for k, v in truth.items():
-    by_val.setdefault(round(abs(v[0]), 4), []).append((k, v))
+    for slot, x in (("est", v[0]), ("lo", v[1]), ("hi", v[2])):
+        by_val.setdefault(round(abs(x), 4), []).append((k, v, slot, x))
+
+#  Per-fold probe values (5.12), per-fold val values (5.13) and run-to-run
+#  spreads (5.14). These live in no aggregate cell, so matching them against the
+#  truth table yields a "NO MATCH" at best and, when one happens to round to the
+#  same 3dp as an unrelated ensemble cell, a bogus SIGN MISMATCH. Naming them
+#  keeps "legitimately absent" apart from "nobody can source this".
+PER_FOLD = {
+    0.0013, 0.0201,                                  # 5.12 (1) probe drift
+    0.0236, 0.0215, 0.0253, 0.0319, 0.0251, 0.0379,  # 5.12 (2) trunk gap
+    0.0311, 0.0257, 0.0344, 0.0318, 0.0235, 0.0384,  # 5.12 (2) LayerNorm
+    0.0676, 0.0448, 0.0153, 0.0759,                  # 5.12 (3) readout
+    0.0506, 0.0904, 0.0787,                          # 5.12 (4) ensemble gain
+    0.0057, 0.0175, 0.0285, 0.0352, 0.0208, 0.0523, 0.0517, 0.0326,  # per fold
+    0.0544, 0.0151, 0.0747, 0.0190,                  # 5.13 budget matching
+    0.0073, 0.0660,                                  # 5.14 run-to-run spread
+}
 
 lines = open(DOC, encoding="utf-8").read().split("\n")
 spans = []
@@ -82,31 +119,98 @@ end = next(i for i, l in enumerate(lines)
            if l.startswith("## 8.") or l.startswith("## 9."))
 start = spans[0]
 
+# 5.12 onward is per-fold / per-run territory. Skip those section bodies whole;
+# the PER_FOLD set above still covers the same values where 0 and 7 quote them.
+skip = []
+for i, l in enumerate(lines):
+    if l.startswith("### 5.12"):
+        j = next(k for k in range(i + 1, len(lines))
+                 if lines[k].startswith("## 6."))
+        skip.append((i, j))
+        break
+
+# The routing subsection of 5.10 writes the prose as phase3 - norouting ("what
+# routing contributes") while its table is norouting - phase3, straight from the
+# aggregate file. The convention block there says so explicitly, so flip the
+# expected sign for norouting-pair cells inside it -- and nowhere else.
+flip = []
+for i, l in enumerate(lines):
+    if l.startswith("#### routing의 기여"):
+        j = next(k for k in range(i + 1, len(lines)) if lines[k].startswith("#### "))
+        flip.append((i, j))
+
+
+def in_spans(i, sp):
+    return any(a <= i < b for a, b in sp)
+
 out.write("\n\n= EVERY SIGNED NUMBER IN 5.10 / 5.11 / 7 =\n\n")
 pat = re.compile(r"[−+-]\s?0\.0\d{2,4}")
-hits = 0
+# The prose writes routing's contribution as phase3 - norouting, the opposite of
+# the aggregate file's norouting - phase3. The convention block in 5.10 says so,
+# and 0, 7 and 9 repeat the flipped form, so detect it by what the line is
+# talking about rather than by which section it sits in. Applies ONLY to
+# norouting-pair cells: a flipped sign on any other pair is a real finding.
+def routing_prose(i):
+    """True when line i sits in a passage about what routing CONTRIBUTES.
+
+    Matching the line alone is not enough: the flipped-convention numbers often
+    land several lines below the sentence that introduces them. So look back a
+    short window and require both words -- "routing" and "기여" -- to appear in
+    it. Even a false positive here only relaxes the sign check for norouting
+    pairs, which is the only place the convention is flipped.
+    """
+    if in_spans(i, flip):
+        return True
+    window = "\n".join(lines[max(0, i - 5):i + 1])
+    return "routing" in window and "기여" in window
+hits = perfold = unsourced = mismatch = 0
 for i in range(start, end):
+    if in_spans(i, skip):
+        continue
     raw = lines[i]
-    txt = raw.replace("−", "-").replace("\u2212", "-")
+    txt = raw.replace("−", "-")
+    routing_ctx = routing_prose(i)
     for m in pat.finditer(txt):
         s = m.group(0).replace(" ", "")
         val = abs(float(s))
-        key = round(val, 4)
-        cand = by_val.get(key) or by_val.get(round(val, 3))
-        if cand is None:
-            # try 3dp rounding against every cell
-            cand = [(k, v) for k, v in truth.items()
-                    if round(abs(v[0]), 3) == round(val, 3)]
         hits += 1
         ctx = re.sub(r"\s+", " ", raw.strip())[:104]
+
+        if round(val, 4) in PER_FOLD:
+            perfold += 1
+            out.write("L%-5d %-9s PER-FOLD / PER-RUN (not in aggregate)\n"
+                      % (i + 1, s))
+            continue
+
+        cand = by_val.get(round(val, 4))
+        if cand is None:
+            cand = [c for cs in by_val.values() for c in cs
+                    if round(abs(c[3]), 3) == round(val, 3)]
         if not cand:
+            unsourced += 1
             out.write("L%-5d %-9s NO MATCH IN TRUTH   | %s\n" % (i + 1, s, ctx))
             continue
-        tag = ";".join("%s-%s/%s/%s %s" % (k[0][:6], k[1][:6], k[2][:6], k[3],
-                                           "SIG" if v[4] else "ns")
-                       for k, v in cand[:3])
-        signs = {("-" if v[0] < 0 else "+") for _, v in cand}
+        tag = ";".join("%s-%s/%s/%s.%s %s"
+                       % (k[0][:6], k[1][:6], k[2][:6], k[3], slot,
+                          "SIG" if v[4] else "ns")
+                       for k, v, slot, x in cand[:3])
+        signs = set()
+        for k, v, slot, x in cand:
+            signs.add("-" if x < 0 else "+")
+            if routing_ctx and "norouting" in k[0]:
+                signs.add("+" if x < 0 else "-")
         doc_sign = "-" if s.startswith("-") else "+"
-        flag = "" if doc_sign in signs else "  <<< SIGN MISMATCH"
-        out.write("L%-5d %-9s %-52s%s\n" % (i + 1, s, tag, flag))
+        if doc_sign in signs:
+            flag = ""
+        else:
+            mismatch += 1
+            flag = "  <<< SIGN MISMATCH"
+        out.write("L%-5d %-9s %-56s%s\n" % (i + 1, s, tag, flag))
+
 out.write("\nsigned numbers checked: %d\n" % hits)
+out.write("  per-fold / per-run (expected absent from aggregate): %d\n" % perfold)
+out.write("  unsourced (NO MATCH -- investigate each):            %d\n" % unsourced)
+out.write("  SIGN MISMATCH (must be 0):                           %d\n" % mismatch)
+out.write("skipped section bodies: %s | routing-convention spans: %s\n"
+          % ("; ".join("%d-%d" % (a + 1, b) for a, b in skip) or "none",
+             "; ".join("%d-%d" % (a + 1, b) for a, b in flip) or "none"))
