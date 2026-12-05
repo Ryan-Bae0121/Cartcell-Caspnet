@@ -129,6 +129,16 @@ for i, l in enumerate(lines):
         skip.append((i, j))
         break
 
+# The direction-audit subsection of 5.10 documents THIS script -- its exemption
+# list quotes the very values it exempts. Scanning it is circular and inflates
+# the per-fold count with the bookkeeping table's own rows.
+for i, l in enumerate(lines):
+    if l.startswith("#### 방향 전수 대조"):
+        j = next(k for k in range(i + 1, len(lines))
+                 if lines[k].startswith("#### ") or lines[k].startswith("### "))
+        skip.append((i, j))
+        break
+
 # The routing subsection of 5.10 writes the prose as phase3 - norouting ("what
 # routing contributes") while its table is norouting - phase3, straight from the
 # aggregate file. The convention block there says so explicitly, so flip the
