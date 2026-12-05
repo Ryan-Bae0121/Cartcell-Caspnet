@@ -77,3 +77,41 @@ feeds the pre-registered decision rule. Block (3) exists to stop a specific
 overclaim: the epoch-wise cross-run spread in val AUROC/AUPRC is the same size
 as the adjacent-epoch jitter inside a single run, so it measures epoch noise,
 not run-to-run variation.
+
+## `argmax_plateau.py` — how much information is in the selected epoch?
+
+Reads the traces already on disk; no GPU. Four blocks:
+
+```
+python diagnostics/argmax_plateau.py
+```
+
+(A) the near-tie set of each run's val-AUPRC argmax. (B) whether 5.13's
+"Phase2's argmax lies inside the budget-matched window" would survive a rerun.
+(C) whether one run's near-tie set predicts the other run's argmax -- it does
+not, which is what makes (B) only a conditional answer. (D) the check that
+under the PRIMARY rule the window inclusion is an algebraic identity, not a
+measurement: the window is `auprc_argmax(phase2) + argmax(other)` and the
+second term cannot be negative.
+
+(D) is the one to read first. It is the reason 5.13's conclusion survives the
+replicate while 5.13's 2.09x budget ratio does not -- the conclusion rests on
+arithmetic, the ratio on one draw of two argmax positions that move by
+hundreds of epochs between runs.
+
+## Sign convention
+
+The document writes every signed routing difference as `no-routing − Phase3`,
+the aggregate file's own direction. The flipped `phase3 − norouting` form
+("routing's contribution") is banned: while both were in use,
+`audit_directions.py` had to accept either sign for norouting pairs, and that
+is precisely why it could not catch a mislabelled difference in 5.14. One
+convention means the audit enforces one sign rule.
+
+## How `audit_directions.py` classifies a number
+
+By the DECLARATION of the passage it sits in -- line, then block, then the
+paragraph above, then the section default -- never by its value. There is no
+value allowlist and no exemptions. A number that cannot be classified is
+reported so the DOCUMENT gets annotated; three rounds of value-based
+exemptions each hid a real finding. See its module docstring.
