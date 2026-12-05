@@ -150,6 +150,25 @@ pat = re.compile(r"[−+-]\s?0\.0\d{2,4}")
 # and 0, 7 and 9 repeat the flipped form, so detect it by what the line is
 # talking about rather than by which section it sits in. Applies ONLY to
 # norouting-pair cells: a flipped sign on any other pair is a real finding.
+PERFOLD_WORDS = ("per-fold", "프로브", "동일 head", "동일 판독", "5.12", "5.13", "5.14")
+
+
+def perfold_prose(i):
+    """True when line i sits in a passage that is explicitly about per-fold
+    or per-run numbers.
+
+    Scoping the allowlist by VALUE alone was wrong in both directions. Checked
+    before the truth lookup it swallowed three aggregate numbers that happen to
+    equal a per-fold one (CI bound -0.0201, the -0.0676 AUPRC difference, CI
+    bound -0.0523). Checked after, it let the truth table claim genuine
+    per-fold values (+0.0013, +0.0201) via coincidental opposite-signed CI
+    bounds. So require BOTH: the value is on the list AND the passage says it
+    is per-fold. Aggregate tables never say that; the 0 and 7 summaries do.
+    """
+    window = "".join(lines[max(0, i - 5):i + 1])
+    return any(w in window for w in PERFOLD_WORDS)
+
+
 def routing_prose(i):
     """True when line i sits in a passage about what routing CONTRIBUTES.
 
@@ -176,7 +195,8 @@ for i in range(start, end):
         hits += 1
         ctx = re.sub(r"\s+", " ", raw.strip())[:104]
 
-        if round(val, 4) in PER_FOLD:
+        # Allowlist AND passage must agree -- see perfold_prose().
+        if round(val, 4) in PER_FOLD and perfold_prose(i):
             perfold += 1
             out.write("L%-5d %-9s PER-FOLD / PER-RUN (not in aggregate)\n"
                       % (i + 1, s))
