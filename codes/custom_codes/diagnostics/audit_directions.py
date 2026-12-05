@@ -23,16 +23,24 @@ Reading the output -- three classes of benign line, as of 2026-12-05:
   ensembles, so they cannot match by construction. Never put one in the same
   comparison as an ensemble number.
 
-  5.13 and 5.14 numbers also never match: 5.13 is per-fold VAL read off the
-  traces (+0.0544, -0.0151, +0.0747, -0.0190) and 5.14 is run-to-run spread
-  (0.0073, 0.0660, 9.0e-3, 5.0e-2). Neither is in the aggregate file.
+  "NO MATCH IN TRUTH" on a 5.13/5.14 number. 5.13 is per-fold VAL read off the
+  traces (+0.0544, -0.0151, +0.0747, -0.0190); 5.14 holds the determinism check
+  (0.0073, 0.0660) and the fold-0 replicate deltas (r 0.0042 / 0.0107, AUROC
+  0.0663 / 0.0202, ...). Neither set is in the aggregate file. These sections
+  ARE scanned -- unlike 5.12, whose body is skipped whole -- because they cite
+  aggregate values under the flipped routing convention, the one place in this
+  document where a sign error is both easy to make and invisible to a reader.
+  So each of their own values belongs in PER_FOLD, and the passage quoting it
+  has to say per-fold; the two tables that needed it now say so in the caption
+  or the column header.
 
-  One "NO MATCH" is expected and should stay at exactly one: section 7 quotes
-  the withdrawn claim verbatim as "+0.037", a 3dp rounding of +0.0376 that lands
-  on no cell. The precise value sits beside it on the same line. If this count
-  rises above 1, a number has lost its source.
+  That pairing is load-bearing, not decoration: 5.14's Phase3 delta AUPRC is
+  +0.0150 and the aggregate's norouting-phase3 composite r is -0.0150. Value
+  alone would exempt the real aggregate number wherever it appears; the truth
+  table alone would claim the delta and flag it as a sign error.
 
-As of 2026-12-05 a clean run is: 0 SIGN MISMATCH, 1 unsourced, 13 per-fold.
+As of 2026-12-05 a clean run is: 154 checked, 0 SIGN MISMATCH, 0 unsourced,
+25 per-fold.
 
   "SIGN MISMATCH" in the routing subsection of 5.10. The table there is
   `norouting - phase3` (straight from the aggregate file) while the prose is
@@ -40,8 +48,9 @@ As of 2026-12-05 a clean run is: 0 SIGN MISMATCH, 1 unsourced, 13 per-fold.
   convention block in that subsection states this. A sign mismatch ANYWHERE
   ELSE is a real finding.
 
-  One known false positive: -0.0279 (5.12 LayerNorm control, per-fold) rounds
-  to the same 3dp as norouting-phase3/rmax/auprc +0.0276 and gets flagged.
+  No known false positives as of 2026-12-05. The old one (-0.0279, the single-
+  draw LayerNorm control) is gone because that measurement was redone with 5
+  seeds and is now +0.0311.
 """
 
 import io
@@ -107,7 +116,15 @@ PER_FOLD = {
     0.0506, 0.0904, 0.0787,                          # 5.12 (4) ensemble gain
     0.0057, 0.0175, 0.0285, 0.0352, 0.0208, 0.0523, 0.0517, 0.0326,  # per fold
     0.0544, 0.0151, 0.0747, 0.0190,                  # 5.13 budget matching
-    0.0073, 0.0660,                                  # 5.14 run-to-run spread
+    0.0073, 0.0660,                                  # 5.14 determinism check
+    # 0.0150 (5.14's Phase3 replicate delta AUPRC) is deliberately NOT here:
+    # it collides at 4dp with the aggregate +0.0150 routing contribution that
+    # 5.14 cites three times, and listing it exempted those three genuine
+    # aggregate citations -- failure mode (1) all over again. Leaving it out
+    # costs only a misleading tag on one delta; listing it hides real numbers.
+    0.0042, 0.0107, 0.0663, 0.0202, 0.0096, 0.0009, 0.0008,  # 5.14 rep1 delta
+    0.0048, 0.0489, 0.0266, 0.0423, 0.0308, 0.0044, 0.0030, 0.0032,  # 5.14 jitter
+    0.0370, 0.0379, 0.0388, 0.0396,                  # 5.14 rep1 MSE levels
 }
 
 lines = open(DOC, encoding="utf-8").read().split("\n")
@@ -119,13 +136,16 @@ end = next(i for i, l in enumerate(lines)
            if l.startswith("## 8.") or l.startswith("## 9."))
 start = spans[0]
 
-# 5.12 onward is per-fold / per-run territory. Skip those section bodies whole;
-# the PER_FOLD set above still covers the same values where 0 and 7 quote them.
+# 5.12's body is skipped whole: it is almost entirely per-fold probe values,
+# and 5.15 enumerates them. 5.13-5.15 are NOT skipped -- they cite aggregate
+# numbers under the flipped routing convention, which is the one place in this
+# document where a sign error is both easy to make and invisible, so they get
+# the full check and their own values go in PER_FOLD.
 skip = []
 for i, l in enumerate(lines):
     if l.startswith("### 5.12"):
         j = next(k for k in range(i + 1, len(lines))
-                 if lines[k].startswith("## 6."))
+                 if lines[k].startswith("### 5.13"))
         skip.append((i, j))
         break
 
@@ -160,7 +180,13 @@ pat = re.compile(r"[−+-]\s?0\.0\d{2,4}")
 # and 0, 7 and 9 repeat the flipped form, so detect it by what the line is
 # talking about rather than by which section it sits in. Applies ONLY to
 # norouting-pair cells: a flipped sign on any other pair is a real finding.
-PERFOLD_WORDS = ("per-fold", "프로브", "동일 head", "동일 판독", "5.12", "5.13", "5.14")
+# Deliberately narrow. "epoch" and "복제" were tried here and are far too
+# broad: they appear all over 9, which let the genuine aggregate value
+# +0.0150 (norouting-phase3 composite r) be exempted as per-fold there.
+# A word earns a place on this list only if a passage containing it is
+# always talking about a per-fold or per-run number.
+PERFOLD_WORDS = ("per-fold", "프로브", "동일 head", "동일 판독",
+                 "5.12", "5.13", "5.14", "per-run")
 
 
 def perfold_prose(i):
