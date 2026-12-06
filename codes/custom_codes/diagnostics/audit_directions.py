@@ -24,10 +24,14 @@ HOW A NUMBER IS CLASSIFIED (rewritten 2026-12-05, and this is the whole point)
                       5.13 / 5.14 / 5.15 -> per-fold
                       0 / 7            -> none (must declare per block)
     block override    a block (or the paragraph above it) containing a word
-                      from AGG_WORDS or PF_WORDS overrides the default.
+                      from AGG_WORDS, PF_WORDS or REP_WORDS overrides it.
 
   aggregate -> must match a truth cell, and the sign must agree.
   per-fold  -> not checked against the aggregate (it is legitimately absent).
+  replicate -> a REPLICATE run set's value. Aggregate estimator, but not a
+               cell of the original aggregate file, so a truth lookup
+               would call it unsourced. Declared, counted separately, and
+               sourced to diagnostics/full_replicate_delta.py.
   undeclared -> REPORTED. The fix goes in the document, not in this script:
                 make the passage say which estimator it uses.
 
@@ -52,7 +56,15 @@ FROZEN SPANS
   a span cannot silently swallow an unrelated number somewhere else, and there
   is exactly one.
 
-As of 2026-12-05 a clean run is 0 SIGN MISMATCH, 0 unsourced, 0 undeclared.
+OUT OF SCOPE (deliberate, and a known limit)
+
+  Sections 1-5.8 are the CPU-era record and are frozen by project rule.
+  Sections 8-9 (how to reproduce / what is next) are not scanned either,
+  so an aggregate value quoted there is NOT sign-checked. That is a real
+  hole, not a claim of coverage.
+
+As of 2026-12-06 a clean run is 0 SIGN MISMATCH, 0 unsourced, 0
+undeclared, 0 value exemptions.
 """
 
 
@@ -177,6 +189,14 @@ AGG_WORDS = ("5-fold 앙상블", "앙상블 test", "앙상블 차이", "집계 �
              "집계 셀", "집계값", "앙상블 값")
 PF_WORDS = ("per-fold", "per-run", "fold별", "fold 간 범위",
             "프로브", "동일 head", "동일 판독")
+# A third class, for numbers that come from a REPLICATE run set. They are
+# aggregate-estimator values, so the per-fold class would be a lie, but
+# they are not cells of the original aggregate file and a truth lookup
+# would report them as unsourced. Declaring them keeps the failure
+# direction right: an undeclared one is still REPORTED. Kept deliberately
+# narrow: the bare word 복제 is NOT enough, because that word alone once
+# exempted a genuine aggregate citation (see the docstring's failure list).
+REP_WORDS = ("복제 집계", "복제 앙상블")
 SECTION_DEFAULT = {"5.10": "agg", "5.11": "agg", "6": "agg", "6.1": "agg",
                    "6.2": "agg", "5.13": "pf", "5.14": "pf", "5.15": "pf"}
 
@@ -193,14 +213,13 @@ def block_bounds(i):
 
 
 def _decide(text):
-    """'agg' | 'pf' | None. None when the text names both or neither:
-    a passage contrasting the two estimators must not be classified by a
+    """'agg' | 'pf' | 'rep' | None. None unless exactly one class is
+    named: a passage contrasting estimators must not be classified by a
     keyword hit."""
-    pf = any(w in text for w in PF_WORDS)
-    agg = any(w in text for w in AGG_WORDS)
-    if pf == agg:
-        return None
-    return "pf" if pf else "agg"
+    hit = [c for c, ws in (("pf", PF_WORDS), ("agg", AGG_WORDS),
+                           ("rep", REP_WORDS))
+           if any(w in text for w in ws)]
+    return hit[0] if len(hit) == 1 else None
 
 
 def estimator(i):
@@ -237,7 +256,7 @@ def estimator(i):
 
 out.write("\n\n= EVERY SIGNED NUMBER IN SECTIONS 0 AND 5.9-7 =\n\n")
 pat = re.compile(r"[−+-]\s?0\.0\d{2,4}")
-n_agg = n_pf = n_undeclared = n_unsourced = n_mismatch = 0
+n_agg = n_pf = n_rep = n_undeclared = n_unsourced = n_mismatch = 0
 for i in range(len(lines)):
     if not in_scope(i) or in_skip(i):
         continue
@@ -251,6 +270,9 @@ for i in range(len(lines)):
 
         if est == "pf":
             n_pf += 1
+            continue
+        if est == "rep":
+            n_rep += 1
             continue
         if est is None:
             n_undeclared += 1
@@ -286,8 +308,12 @@ out.write("\naggregate numbers checked:                 %d\n" % n_agg)
 out.write("  unsourced (NO MATCH -- investigate each): %d\n" % n_unsourced)
 out.write("  SIGN MISMATCH (must be 0):                %d\n" % n_mismatch)
 out.write("declared per-fold / per-run (not checked):  %d\n" % n_pf)
+out.write("declared replicate-set (not in the original aggregate): %d\n"
+          % n_rep)
 out.write("UNDECLARED estimator (must be 0 -- fix the DOCUMENT):  %d\n"
           % n_undeclared)
 out.write("\nexemptions by value: 0 (by design -- see the module docstring)\n")
+out.write("out of scope (NOT checked): 1-5.8 (CPU era, frozen) and 8-9\n"
+          "  (reproduction / next steps) -- see the module docstring\n")
 for a, b, why in SKIP:
     out.write("skipped span %d-%d: %s\n" % (a + 1, b, why))

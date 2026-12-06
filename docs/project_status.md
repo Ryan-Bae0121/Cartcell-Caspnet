@@ -39,9 +39,27 @@
 > 아니다"도 지금은 쓸 수 없습니다.** 그리고 분류 쪽은 더 나쁩니다 — Phase3
 > fold 0의 test AUROC가 런 간 **0.0663** 움직였습니다(per-fold). 추정기가 달라
 > 집계 격차와 같은 비교에 넣을 수는 없지만, **분류 주장에도 복제가 필요하다**는
-> 뜻입니다. 5 fold 전부 복제(13 h)가 §9의 2순위입니다.
+> 뜻입니다. 5 fold 전부 복제(13 h)가 §9의 2순위였습니다 — 아래 항목으로 이어집니다.
 
-**사전 등록 주 기준(AUPRC 단일 체크포인트, §5.10):** CapsNet은 **분류에서 CNN보다
+> **전체 복제 15 run을 돌렸는데 Phase2 arm이 프로토콜을 벗어났습니다
+> (2026-12-06, §5.14).** 드라이버가 `PHASE2_CONFIG`을 빼서 Phase2가 600
+> epoch·AUPRC 대신 **50 epoch·composite 선택**으로 돌았고, 두 capsule arm이
+> 거기서 warm-start했습니다. 따라서 **보고된 표의 재현성은 여전히
+> 미답**이고, 13시간을 다시 써야 합니다.
+
+> **그래도 하나는 나왔고, 좋은 소식이 아닙니다.** 각 set 안에서 계산한
+> `no-routing − Phase3` 대비가 **복제 앙상블**에서 네 지표 중 세 개의
+> 부호를 유지하지 못했습니다 — AUROC +0.0093, Pearson r +0.0249로 둘 다
+> 원본과 반대 방향입니다.
+
+> **같은 대비를 per-fold로 세면** r의 부호가 5 fold 중 2개에서만
+> 일치합니다.
+
+> 이것은 사전 등록된 판정 대상이 아니므로 **판정이 아니고**, 두 set의
+> warm-start가 달라 원인도 분리되지 않습니다. 그러나 어느 쪽이든
+> **아래 routing 서술의 방향은 확립된 것으로 쓸 수 없습니다.**
+
+**사전 등록 주 기준(AUPRC 단일 체크포인트, §5.10. 아래 값은 모두 집계 셀 — 5-fold 앙상블):** CapsNet은 **분류에서 CNN보다
 유의하게 낮고**(AUROC −0.036 p=.001, AUPRC −0.043 p=.014) **회귀에서는 유의하게
 높습니다**(Pearson r +0.038 p=.001). 그러나 **그 회귀 우위는 register 식별에서
 오지 않고**(core 추적이 세 모델 동일, chance의 3.1–3.2배) **dynamic routing에서도
@@ -1723,6 +1741,140 @@ per-fold test AUROC (각 런의 자기 AUPRC 체크포인트. 출처:
 > 않았습니다.** 전체 복제가 Phase2를 포함하는 이유가 이것입니다.
 
 
+#### 전체 복제 15 run — 돌았지만 **Phase2 arm이 프로토콜을 벗어났습니다** (2026-12-06)
+
+실행: 2026-12-06 00:13–10:32, 순차 15 run(Phase2 5 → Phase3 5 → no-routing 5),
+exit 0. 출력은 `reports_{phase2,phase3,norouting}_repfull/`,
+재계산 스크립트는 `diagnostics/full_replicate_delta.py`입니다.
+
+**먼저 적어야 할 것: 드라이버가 Phase2에 설정 파일을 지정하지 않았습니다.**
+`PHASE3_CONFIG`은 두 capsule arm에 명시했는데 `PHASE2_CONFIG`을 빼서,
+`train_phase2.py`가 기본값 `config/phase2.json`으로 떨어졌습니다. 그 결과
+**Phase2만** 원본과 두 곳이 다릅니다 (출처: 두 config의 diff, 각 arm
+`trace/*_fold0.jsonl`의 줄 수, `fold_report_{k}.json`의 `selected_on` —
+`full_replicate_delta.py` (0)번 블록이 파일에서 재확인):
+
+| 모델 | epoch 수 (원본 / 복제) | 선택 규칙 (원본 / 복제) | 판정 |
+|---|---|---|---|
+| Phase2 | **600 / 50** | **auprc / auroc+pearson_r** | **프로토콜 이탈** |
+| Phase3 | 600 / 600 | auprc / auprc | 충실 |
+| no-routing | 600 / 600 | auprc / auprc | 충실 |
+
+즉 Phase2 복제는 **예산이 12분의 1이고, 사전 등록된 주 선택 기준(AUPRC)이
+아예 적용되지 않았습니다** — 복제 Phase2에는 AUPRC로 고른 체크포인트가
+존재하지 않습니다(저장된 대안은 `composite`와 `rmax`뿐이고, 이 설정에서
+primary와 `composite`는 같은 식입니다).
+
+**그리고 이 이탈이 두 capsule arm으로 전파됩니다.** `_warm_start`는
+`PHASE2_CKPT_DIR`의 **primary** 체크포인트를 읽으므로
+(`train_phase3.py:129`), Phase3·no-routing은 **50 epoch·composite로 고른**
+Phase2에서 warm-start했습니다(복제 로그의 `fold k init:` 줄이 경로를
+기록합니다). §9에 미리 적어 둔 대가는 *"Phase2의 Δ가 전파되어 섞인다"*였는데,
+실제로 전파된 것은 런 노이즈가 아니라 **다른 학습 예산과 다른 선택 규칙**입니다.
+
+**따라서 블록별로 쓸 수 있는 것이 다릅니다.**
+
+| 양 | 추정기 | 판정 |
+|---|---|---|
+| 각 런의 fold별 test 지표 | per-fold | 기술적 서술로 **유효** |
+| Phase2의 복제 − 원본 Δ | per-fold / 앙상블 | **무효(VOID)** — 복제가 아니라 다른 실험 |
+| Phase3·no-routing의 복제 − 원본 Δ | per-fold / 앙상블 | **교란(CONFOUNDED)** — 설정은 동일하나 warm-start 출처가 이탈. 재현성 추정치가 아님 |
+| 한 set 안에서 계산한 `no-routing − Phase3` | per-fold / 앙상블 | set 안에서는 **잘 정의됨**. 단 두 set의 warm-start가 달라 set 간 변화는 런 노이즈와 warm-start 의존성이 **섞임** |
+
+> **사전 등록 규칙은 다시 적용하지 않습니다.** §5.14의 판정 규칙은 *"원본과
+> 동일한 `phase2_fold0.pt`에서 warm-start"*를 설계에 명시했고, 이 복제는 그
+> 조건을 만족하지 않습니다. 참고로 기록하면 Phase3의 per-fold **mean |Δ r|
+> 0.0473**, no-routing **0.0158** — 둘 다 철회 임계 0.015를 넘습니다. 그러나
+> **이 숫자로 "철회"를 선언하면 교란된 측정을 편리한 방향으로 쓰는 것**입니다
+> (warm-start 이탈은 Δ를 **키우는** 쪽으로 작용합니다). 규칙의 유효한 적용은
+> fold 0 1복제의 **「판정 불가, 확대」** 하나로 남고, 경계도 조건도 사후에
+> 바꾸지 않습니다.
+
+**(a) 그래도 나온 결과 — 보고된 routing 대비가 재현되지 않습니다.**
+각 set 안에서 `no-routing − Phase3`을 계산했습니다
+(출처: `reports_*/test_fold{k}.tsv`를 `evaluate.pooled_metrics`로 재계산.
+앙상블은 5 fold의 `cls_prob`·`reg_yhat` 평균 — `aggregate_gpu600.py:119`의
+`ensemble()`과 같은 정의):
+
+| 행 | 추정기 | AUROC | AUPRC | Pearson r | MSE |
+|---|---|---|---|---|---|
+| 원본 set | **5-fold 앙상블** (집계 셀) | −0.0140 | +0.0067 | −0.0014 | +0.0001 |
+| 복제 set | **복제 앙상블** | **+0.0093** | +0.0283 | **+0.0249** | **−0.0030** |
+| 차 (복제−원본) | **복제 앙상블** | +0.0232 | +0.0216 | +0.0262 | −0.0032 |
+| 부호 일치 fold 수 | **per-fold** | 3/5 | 5/5 | **2/5** | 3/5 |
+
+**네 지표 중 세 개에서 부호가 뒤집힙니다.** §5.10이 **집계 셀**로 보고한
+값은 AUROC −0.0140, Pearson r −0.0014입니다.
+
+**복제 앙상블**에서 같은 두 양은 +0.0093과 +0.0249 — **두 번째 draw에서
+부호를 유지하지 못했습니다.**
+
+**per-fold**로 세면 부호가 일치하는 fold은 AUROC 3/5, Pearson r **2/5**
+입니다 — r은 5 fold 중 3개에서 방향이 반대로 나왔습니다.
+
+> **이것은 사전 등록된 판정 대상이 아니므로 판정이 아닙니다.** 그리고 교란도
+> 남아 있습니다 — 두 set의 warm-start 출처가 다르므로, 뒤집힘이 학습
+> 노이즈 때문인지 warm-start 변경 때문인지 이 표만으로는 **분리되지
+> 않습니다.** 다만 어느 쪽이든 결론은 같습니다: **보고된 routing 대비는
+> routing 외의 무엇인가에 좌우되는 양입니다.**
+
+**(b) fold 0에서는 그 두 원인을 분리할 수 있습니다 — 추가 compute 0.**
+fold 0에만 draw가 **세 개** 있습니다. A(원본 15 run)와 B(`*_rep1`, fold 0
+1복제)는 **원본 `phase2_fold0.pt`를 공유**하므로 A→B는 **학습 노이즈 단독**이고,
+C(전체 복제)는 warm-start까지 바뀌었으므로 A→C가 **그 위에 warm-start
+변경을 더한 것**입니다. (출처: `full_replicate_delta.py` (5)번 블록.
+per-fold, 각 arm 자기 AUPRC 체크포인트.)
+
+| set | warm-start 출처 | Δ AUROC | Δ AUPRC | **Δ r** | Δ MSE |
+|---|---|---|---|---|---|
+| A 원본 | 원본 Phase2 (600, auprc) | +0.0530 | +0.0288 | **−0.0108** | +0.0018 |
+| B `*_rep1` | 원본 Phase2 (600, auprc) | +0.0069 | +0.0041 | **−0.0173** | +0.0017 |
+| C 전체 복제 | 복제 Phase2 (50, composite) | −0.0258 | +0.0311 | **+0.0458** | −0.0042 |
+| **A→B** (노이즈만) | — | −0.0462 | −0.0247 | **−0.0066** | −0.0001 |
+| **A→C** (+warm-start) | — | −0.0789 | +0.0024 | **+0.0565** | −0.0060 |
+
+**학습 노이즈 단독으로는 r 대비의 부호가 유지됐습니다**(−0.0108 → −0.0173).
+**부호를 뒤집은 것은 warm-start 변경입니다**(→ +0.0458). AUROC 대비는 노이즈
+단독으로도 **+0.0530 → +0.0069로 7.7배 줄었지만** 부호는 유지됐고, 뒤집은 것은
+역시 warm-start 변경입니다.
+
+> **cell당 n=1입니다.** 이것은 **귀속**이고 퍼짐의 추정이 아닙니다 —
+> "warm-start가 부호를 바꾼다"를 1 draw에서 일반화할 수 없습니다. 말할 수
+> 있는 것은 *"fold 0에서 관측된 부호 뒤집힘은 학습 노이즈만으로는 생기지
+> 않았고, warm-start 출처가 바뀐 draw에서 생겼다"*까지입니다. 그리고 이
+> 비교는 §5.10의 앙상블 셀이 아니라 **per-fold**이므로 §5.10 값과 같은
+> 비교에 넣지 않습니다.
+
+**(c) 부수적으로 나온 것 — Phase2의 분류는 예산에 거의 둔감하고 회귀는
+그렇지 않습니다.** 복제 Phase2는 의도한 실험이 아니지만, 50 epoch·composite
+대 600 epoch·auprc의 비교로는 읽을 수 있습니다(per-fold test, 출처
+`reports_phase2_{gpu600,repfull}/test_fold{k}.tsv`):
+
+| Phase2 런 | AUROC 범위 | Pearson r 범위 |
+|---|---|---|
+| 600 epoch, auprc 선택 | 0.8527 – 0.8653 | 0.5396 – 0.6926 |
+| 50 epoch, composite 선택 | 0.8559 – 0.8797 | **0.4861 – 0.5006** |
+
+**예산을 12분의 1로 줄여도 AUROC는 겹치는데**(복제 fold 4가 0.8797로 오히려
+가장 높습니다) **r은 모든 fold에서 떨어집니다.** 이는 §5.13의 예산 교란
+논의와 같은 방향이지만, **예산과 선택 규칙이 동시에 바뀌었으므로 둘의 기여를
+분리할 수 없습니다.** 사전 등록된 비교가 아니므로 **기록만** 합니다.
+
+**(d) 전체 복제가 답하려던 것 중 아직 답하지 못한 것.**
+
+| 질문 | 상태 |
+|---|---|
+| Phase2 표의 재현성 (fold별 Δ 5개 + 앙상블 Δ) | **미답** — Phase2 arm 무효 |
+| Phase3·no-routing 표의 재현성 | **미답** — warm-start 교란 |
+| r 최대 기준의 매칭 창 포함률 (§5.13) | **미답** — Phase2 복제에 600 epoch trace가 없어 argmax를 계산할 수 없습니다 |
+| 보고된 routing 대비의 안정성 | **답했습니다 — 안정적이지 않습니다** ((a), 단 판정 아님) |
+
+**다시 돌리는 비용.** warm-start 의존 때문에 Phase2만 고쳐 돌릴 수는 없고
+세 arm 전부 필요합니다. 이번 런의 실측 epoch 시간(로그의 per-epoch 초)으로
+계산하면 Phase2 600×5 ≈ **3.0 h**(3.6 s), Phase3 ≈ **4.8 h**(5.7 s),
+no-routing ≈ **5.3 h**(6.3 s) — 합 **약 13 h**입니다. 드라이버 수정은 한 줄
+(`PHASE2_CONFIG=config/phase2_gpu600.json` 추가)입니다.
+
 #### 고칠 것인가
 
 **고치면 기존 결과와의 비교 가능성이 사라집니다.** `use_deterministic_algorithms(True)`
@@ -2257,7 +2409,7 @@ CI는 **표집 분산**(test 행 재표집)만 잡았고 **학습 분산**(같�
 
   **이것은 스크린이고 추정이 아닙니다** — arm당 n=1입니다.
 
-**2순위 — 전체 복제 (13시간) — [진행 중, 2026-12-06 00:13 시작]**
+**2순위 — 전체 복제 (13시간) — [1차 실행 실패, 재실행 필요. 2026-12-06]**
 
 세 모델 5 fold 전부 1복제 = 15 run. n=1인 것은 맞지만, **보고된 헤드라인 표
 자체의 재현성을 직접 답합니다** — *"전체 15-run 프로토콜을 다시 돌렸을 때 보고된
@@ -2294,6 +2446,37 @@ CI는 **표집 분산**(test 행 재표집)만 잡았고 **학습 분산**(같�
 > 출력: `reports_{phase2,phase3,norouting}_repfull/`. 순차 실행이므로
 > epoch 시간이 원본(3.9 / 6.1 s)과 비교 가능합니다 — fold 0 스크린은 두 런을
 > 동시에 돌려서 12.7 / 10.4 s였습니다.
+>
+> **1차 실행(2026-12-06 00:13–10:32)은 Phase2 arm이 프로토콜을 벗어나서
+> 목적을 달성하지 못했습니다** — 위 설계대로 복제 Phase2에서 warm-start한
+> 것은 맞지만, 그 복제 Phase2 자체가 `PHASE2_CONFIG` 누락으로 **50
+> epoch·composite 선택**으로 돌았습니다(§5.14). 위에 적어 둔 대가는
+> *"Phase2의 Δ가 전파된다"*였고 실제로 전파된 것은 **다른 예산과 다른
+> 선택 규칙**입니다. 설계가 틀린 게 아니라 **그 설계대로 실행되지
+> 않았습니다.**
+>
+> **재실행 커맨드 — Phase2 줄의 `PHASE2_CONFIG`이 핵심입니다:**
+>
+> ```sh
+> cd codes/custom_codes
+> TRACE=1 OUT_DIR=reports_phase2_rep2 \
+>   PHASE2_CONFIG=config/phase2_gpu600.json python train_phase2.py
+> TRACE=1 OUT_DIR=reports_phase3_rep2 \
+>   PHASE3_CONFIG=config/phase3_gpu600.json \
+>   PHASE2_CKPT_DIR=reports_phase2_rep2/checkpoints python train_phase3.py
+> TRACE=1 OUT_DIR=reports_norouting_rep2 \
+>   PHASE3_CONFIG=config/norouting_gpu600.json \
+>   PHASE2_CKPT_DIR=reports_phase2_rep2/checkpoints python train_phase3.py
+> ```
+>
+> **실행 전 확인 절차를 추가합니다.** 첫 fold의 로그 첫 줄에서
+> `epochs`·`selected_on`이 의도와 맞는지 확인하고, 끝난 뒤
+> `diagnostics/full_replicate_delta.py`의 **(0)번 블록**(프로토콜 정합성)이
+> 세 arm 모두 `faithful`을 출력하는지 먼저 봅니다. 이번에는 그 확인이
+> 없어서 10시간이 지난 뒤에 알았습니다.
+>
+> **실측 비용(이번 런의 per-epoch 초 기준):** Phase2 3.0 h(3.6 s) +
+> Phase3 4.8 h(5.7 s) + no-routing 5.3 h(6.3 s) ≈ **13 h**.
 
 > **회의 결정 항목 (1) — 그대로 읽을 문구:**
 >

@@ -115,3 +115,41 @@ paragraph above, then the section default -- never by its value. There is no
 value allowlist and no exemptions. A number that cannot be classified is
 reported so the DOCUMENT gets annotated; three rounds of value-based
 exemptions each hid a real finding. See its module docstring.
+
+## `full_replicate_delta.py`
+
+Compares the full 15-run replicate (`reports_*_repfull`) against the original
+15 runs. Read block **(0)** before any other number in its output: it
+re-derives from the configs, the trace lengths and the fold reports whether
+each replicate arm actually ran the original protocol. For the 2026-12-06 run
+it did not -- the driver omitted `PHASE2_CONFIG`, so Phase2 ran 50 epochs with
+the composite selection rule instead of 600 with AUPRC, and both capsule arms
+warm-started from that off-protocol Phase2.
+
+Every later block is gated on (0):
+
+- **(1)** per-fold test metrics for all six runs. Descriptive; always valid.
+- **(2)/(3)** per-fold and ensemble delta (replicate − original). VOID for
+  Phase2, CONFOUNDED for the capsule arms.
+- **(4)** the contrast `no-routing − Phase3` computed inside each set. Better
+  than (2)/(3), because the warm-start cancels *within* a set -- but not clean,
+  because it does not cancel *between* the sets, which were warm-started from
+  different Phase2 runs.
+- **(5)** fold 0 only, where a third draw (`reports_*_rep1`) shares the
+  ORIGINAL warm-start. A→B is then training noise alone and A→C adds the
+  warm-start change, which separates the two causes at n=1 per cell.
+
+The gating is the point. Running this script first would have caught the
+protocol slip in seconds instead of after 10 hours of GPU time; the project
+status document now lists block (0) as a required post-run check.
+
+## The replicate-set estimator class
+
+`audit_directions.py` has a third declared class beside aggregate and
+per-fold: `REP_WORDS` marks a number that comes from a replicate run set. Such
+a number has the aggregate estimator, so calling it per-fold would be a lie,
+but it is not a cell of the original aggregate file and a truth lookup reports
+it as unsourced. It is declared in the document, counted separately in the
+report, and sourced to `full_replicate_delta.py`. The word list is kept narrow
+on purpose -- the bare word 복제 is not in it, because that word alone once
+exempted a genuine aggregate citation.
