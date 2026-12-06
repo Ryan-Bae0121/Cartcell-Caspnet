@@ -153,3 +153,47 @@ it as unsourced. It is declared in the document, counted separately in the
 report, and sourced to `full_replicate_delta.py`. The word list is kept narrow
 on purpose -- the bare word 복제 is not in it, because that word alone once
 exempted a genuine aggregate citation.
+
+## reporting_rule_verdict.py
+
+The frozen reporting rule of section 5.14, executed. The rule was written
+twenty minutes after the second replicate started and before any of its
+numbers existed; this script holds its three bands as constants so that
+applying them stays arithmetic rather than becoming a judgement made after
+seeing the deltas.
+
+Run it as `REP_SET=rep2 python diagnostics/reporting_rule_verdict.py`.
+
+Three exit codes, and the two refusals matter more than the verdict:
+
+* **exit 3 — not judging yet.** Some arm has fewer than five fold reports.
+  Guard 1 of the rule reports every claim from one complete run set, so a
+  partial verdict is not a cheaper verdict, it is subsetting.
+* **exit 2 — refusing to judge.** An arm's epoch count or `selected_on`
+  differs from the original's. This is the gate the first full replicate
+  would have failed, and a verdict computed from that run would have been a
+  verdict about a different experiment.
+* **exit 0 — judged.** Every row of the claim table is printed whether it
+  moved or not.
+
+The `delta` on every row is a 5-fold prediction ensemble on both sides. The
+per-fold sign-agreement block at the end is printed because the record should
+not be the verdict alone; it is never a trigger, and the two estimators never
+appear in one table.
+
+The selection-rule reversal row spans `auprc` and `composite`, so it cannot
+be read off the primary checkpoints' test TSVs. Until
+`reports_<set>_aggregate.json` exists it prints WITHHELD with the command
+that would produce it. A sign flip is asserted to satisfy the rule's claim
+that flipping implies band 1, rather than trusted to.
+
+## The out_dir override in aggregate_gpu600.py
+
+`--out-dir phase2=... phase3=... norouting=...` points the aggregate at a
+replicate run set. The mapping is explicit because the directories are not
+suffixes of one another (`reports_phase3_norouting_gpu600` against
+`reports_norouting_rep2`), and partial overrides are rejected: leaving one
+model on the config default would put a replicate and the original on the two
+sides of a single difference cell. The override is recorded in
+`provenance.out_dir_override`, and `provenance.run` says REPLICATE, so the
+output file cannot later be quoted as the original run's.

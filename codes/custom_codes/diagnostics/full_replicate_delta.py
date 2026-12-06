@@ -23,17 +23,23 @@ What that costs, by block:
       Phase2 runs, so the change between them mixes training noise with
       warm-start dependence. It shows the reported contrast is not stable;
       it cannot say which of the two causes moved it.
-  (5) fold 0 only, where a THIRD draw exists (reports_*_rep1) that shares
-      the ORIGINAL warm-start. A -> B is then a pure training-noise redraw
-      of the contrast, and A -> C adds the warm-start change on top, which
-      separates the two causes (n=1 per cell).
+  (5) fold 0 only, where extra draws exist. reports_*_rep1 shares the
+      ORIGINAL warm-start, so A -> B is a pure training-noise redraw of the
+      contrast; A -> C adds the off-protocol warm-start change on top, and
+      A -> D (reports_*_rep2, if present) a legitimate warm-start redraw.
+      n=1 per cell: this attributes, it does not estimate a spread.
 
 Sign convention, document-wide: no-routing - Phase3. No other direction.
 Estimators are labelled per block and never mixed in one table.
 
 Reads only files already on disk. No GPU, no training.
 
-  python diagnostics/full_replicate_delta.py
+  python diagnostics/full_replicate_delta.py              # vs *_repfull
+  REP_SET=rep2 python diagnostics/full_replicate_delta.py # vs *_rep2
+
+The VOID / CONFOUNDED / VALID label on each delta is derived from block (0),
+not written in by hand, so pointing this at a different run set cannot leave
+a stale verdict behind.
 """
 
 import io
@@ -55,14 +61,19 @@ out = io.open(1, "w", encoding="utf-8", closefd=False)
 METS = ["auroc", "auprc", "pearson_r", "mse"]
 NF = 5
 
+# Which replicate run set to compare against the originals. The first full
+# replicate (repfull) stays the default so its published output stays
+# reproducible; REP_SET=rep2 points the same blocks at the re-run.
+REP = os.environ.get("REP_SET", "repfull")
+
 # (model, original dir, replicate dir, config the run SHOULD have used)
 ARMS = [
-    ("phase2",    "reports_phase2_gpu600",           "reports_phase2_repfull",
+    ("phase2",    "reports_phase2_gpu600",           "reports_phase2_%s" % REP,
      "config/phase2_gpu600.json"),
-    ("phase3",    "reports_phase3_gpu600",           "reports_phase3_repfull",
+    ("phase3",    "reports_phase3_gpu600",           "reports_phase3_%s" % REP,
      "config/phase3_gpu600.json"),
-    ("norouting", "reports_phase3_norouting_gpu600", "reports_norouting_repfull",
-     "config/norouting_gpu600.json"),
+    ("norouting", "reports_phase3_norouting_gpu600",
+     "reports_norouting_%s" % REP, "config/norouting_gpu600.json"),
 ]
 
 
@@ -85,6 +96,7 @@ def metrics_from(dp, prob, yhat):
 # ---------------------------------------------------------------- (0)
 out.write("= (0) PROTOCOL INTEGRITY -- did each replicate arm run the "
           "original protocol? =\n\n")
+out.write("replicate run set: %s\n\n" % REP)
 want = json.load(open("config/phase2_gpu600.json"))
 out.write("%-10s %-28s %-22s %s\n"
           % ("model", "epochs orig / rep (trace)", "selected_on orig / rep",
@@ -108,9 +120,34 @@ for tag, od, rd, _ in ARMS:
     out.write("  %-10s orig %-22s rep %s\n"
               % (tag, [r["best_epoch"] for r in reports(od)],
                  [r["best_epoch"] for r in reports(rd)]))
-out.write("\nwarm-start source recorded in the replicate logs: "
-          "reports_phase2_repfull/checkpoints/phase2_fold{k}.pt\n"
-          "  -> the PRIMARY checkpoint of the off-protocol Phase2 arm.\n")
+out.write("\nwarm-start source of the replicate capsule arms: "
+          "reports_phase2_%s/checkpoints/phase2_fold{k}.pt\n"
+          "  -> the PRIMARY checkpoint of that run's own Phase2 arm, which "
+          "block (0) judges %s.\n"
+          % (REP, "faithful" if status["phase2"] else "OFF PROTOCOL"))
+if status["phase2"]:
+    out.write("  A faithful Phase2 arm makes the capsule deltas below a\n"
+              "  legitimate full re-run -- which INCLUDES a redrawn\n"
+              "  warm-start. It is not training noise at a fixed\n"
+              "  warm-start. See the pre-registered note in 5.14.\n")
+
+
+
+def _gate(tag, short):
+    """How much of a replicate delta this arm's delta actually is. Derived
+    from block (0), never hardcoded: an arm that broke protocol is VOID, and
+    a faithful capsule arm is still only as good as the Phase2 it
+    warm-started from."""
+    if not status[tag]:
+        return "VOID" if short else "VOID -- off protocol, not a replicate"
+    if not status["phase2"]:
+        return ("CONFOUNDED" if short else
+                "CONFOUNDED -- off-protocol warm-start source")
+    if short:
+        return "VALID"
+    return ("VALID -- full re-run draw; for the capsule arms this INCLUDES "
+            "a redrawn warm-start, so it is not noise alone")
+
 
 cfg = json.load(open("config/phase2_gpu600.json"))
 dp = DataProvider(cfg["test_txt"], cfg["pseudo_csv"])
@@ -159,8 +196,7 @@ out.write("  (float32 round-trip through the TSV; under 1e-3 is the file\n"
 out.write("\n\n= (2) per-fold delta (replicate - original), 5 paired draws "
           "[estimator: per-fold] =\n\n")
 for tag, od, rd, _ in ARMS:
-    gate = ("VOID -- off protocol, not a replicate" if not status[tag]
-            else "CONFOUNDED -- off-protocol warm-start source")
+    gate = _gate(tag, False)
     out.write("%s  [%s]\n" % (tag, gate))
     out.write("  %-10s %s %9s %9s\n"
               % ("metric", " ".join("  fold%d" % k for k in range(NF)),
@@ -183,7 +219,7 @@ for tag, od, rd, _ in ARMS:
               % (tag, " ".join("%+10.4f" % (ENS[(tag, "rep")][m]
                                             - ENS[(tag, "orig")][m])
                                for m in METS),
-                 "VOID" if not status[tag] else "CONFOUNDED"))
+                 _gate(tag, True)))
 
 # ---------------------------------------------------------------- (4)
 out.write("\n\n= (4) the routing contrast, computed WITHIN each 15-run set "
@@ -238,35 +274,43 @@ out.write("\nIdentity note: (4)'s d-of-d is an arithmetic rearrangement\n"
 # ---------------------------------------------------------------- (5)
 out.write("\n\n= (5) fold 0: separating training noise from the "
           "warm-start change [estimator: per-fold] =\n\n")
-out.write("Three draws of the fold-0 contrast no-routing - Phase3 exist. A\n"
-          "and B share the ORIGINAL Phase2 warm-start, so A->B is training\n"
-          "noise alone. C used the off-protocol replicate Phase2, so A->C\n"
-          "adds the warm-start change on top. n=1 per cell: this attributes,\n"
-          "it does not estimate a spread.\n\n")
 SETS = [("A orig gpu600", "reports_phase3_gpu600",
-         "reports_phase3_norouting_gpu600", "orig P2 (600, auprc)"),
+         "reports_phase3_norouting_gpu600", "orig P2 (600, auprc)",
+         "baseline"),
         ("B rep1", "reports_phase3_rep1", "reports_norouting_rep1",
-         "orig P2 (600, auprc)"),
+         "orig P2 (600, auprc)", "training noise only (warm-start FIXED)"),
         ("C repfull", "reports_phase3_repfull", "reports_norouting_repfull",
-         "rep P2 (50, composite)")]
+         "rep P2 (50, composite)", "+ OFF-PROTOCOL warm-start change")]
+# The re-run's fold 0, when it exists: its warm-start was redrawn legitimately
+# (600 epochs, auprc), so A->D is a full re-run change, not noise alone.
+if os.path.isdir("reports_phase3_rep2"):
+    SETS.append(("D rep2", "reports_phase3_rep2", "reports_norouting_rep2",
+                 "rep2 P2 (600, auprc)",
+                 "+ LEGITIMATE warm-start redraw"))
+out.write("%d draws of the fold-0 contrast no-routing - Phase3 exist.\n"
+          "A and B share the ORIGINAL Phase2 warm-start, so A->B is\n"
+          "training noise alone -- the ONLY cell in this document that\n"
+          "isolates it. Every other row changes the warm-start too, so it\n"
+          "measures a full re-run, not noise. n=1 per cell: this\n"
+          "attributes, it does not estimate a spread.\n\n" % len(SETS))
 out.write("  %-14s %-23s %9s %9s %9s %9s\n"
           % ("set", "warm-start source", "dAUROC", "dAUPRC", "dr",
              "dMSE"))
 con = {}
-for tag, p3, nr, ws in SETS:
+for tag, p3, nr, ws, _ in SETS:
     aa = metrics_from(dp, *fold_preds(p3, 0))
     bb = metrics_from(dp, *fold_preds(nr, 0))
     con[tag] = {m: bb[m] - aa[m] for m in METS}
     out.write("  %-14s %-23s %s\n"
               % (tag, ws, " ".join("%+9.4f" % con[tag][m] for m in METS)))
-for lo, hi, what in (("A orig gpu600", "B rep1",
-                      "A->B  training noise only"),
-                     ("A orig gpu600", "C repfull",
-                      "A->C  + warm-start change")):
-    out.write("\n  %-26s %s\n"
-              % (what, " ".join("%+9.4f" % (con[hi][m] - con[lo][m])
-                                for m in METS)))
-out.write("\n  sign of the contrast, per metric, A / B / C:\n")
+base = SETS[0][0]
+for tag, _, _, _, what in SETS[1:]:
+    out.write("\n  A->%-2s %-36s %s\n"
+              % (tag[0], what,
+                 " ".join("%+9.4f" % (con[tag][m] - con[base][m])
+                          for m in METS)))
+out.write("\n  sign of the contrast, per metric, %s:\n"
+          % " / ".join(t[0][0] for t in SETS))
 for m in METS:
     out.write("    %-10s %s\n"
               % (m, " / ".join("+" if con[t[0]][m] > 0 else "-"

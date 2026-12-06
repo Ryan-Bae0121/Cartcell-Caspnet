@@ -46,6 +46,13 @@ MODELS = {
     "norouting":  ("config/norouting_gpu600.json", "phase3", "phase3"),
 }
 
+# model key -> out_dir that replaces the config's, set by --out-dir. Needed to
+# aggregate a replicate run set: the run dirs are not a suffix of one another
+# (reports_phase3_norouting_gpu600 vs reports_norouting_rep2), so the mapping
+# is given explicitly rather than guessed, and it is recorded in provenance so
+# a replicate's output file can never be mistaken for the original run's.
+OUT_DIR_OVERRIDE = {}
+
 # selection rule -> checkpoint suffix. "" is the primary checkpoint the training
 # script wrote; the other two are the extra files train_one_fold saved.
 RULES = {"auprc": "", "composite": ".composite", "rmax": ".rmax"}
@@ -95,7 +102,8 @@ def collect(model_key, rule, dp, n_folds, batch_size):
     """Per-fold test predictions for one model under one selection rule."""
     cfg_path, prefix, kind = MODELS[model_key]
     cfg = json.load(open(_resolve(cfg_path)))
-    ckpt_dir = os.path.join(_resolve(cfg["out_dir"]), "checkpoints")
+    out_dir = OUT_DIR_OVERRIDE.get(model_key, cfg["out_dir"])
+    ckpt_dir = os.path.join(_resolve(out_dir), "checkpoints")
     suffix = RULES[rule]
 
     per_fold, missing, epochs = {}, [], {}
@@ -108,7 +116,7 @@ def collect(model_key, rule, dp, n_folds, batch_size):
         model.load_state_dict(torch.load(path, map_location=DEVICE))
         per_fold[k] = predict_test(model, dp, batch_size)
 
-        rep = os.path.join(_resolve(cfg["out_dir"]), f"fold_report_{k}.json")
+        rep = os.path.join(_resolve(out_dir), f"fold_report_{k}.json")
         if os.path.exists(rep):
             r = json.load(open(rep))
             epochs[k] = (r.get("best_epoch") if rule == "auprc"
@@ -158,7 +166,27 @@ def main():
     ap.add_argument("--models", nargs="*", default=list(MODELS))
     ap.add_argument("--out", default="reports_gpu600_aggregate.json")
     ap.add_argument("--md", default="reports_gpu600_aggregate.md")
+    ap.add_argument("--out-dir", nargs="*", default=[], metavar="MODEL=DIR",
+                    help="override a model's out_dir, e.g. "
+                         "phase2=reports_phase2_rep2. Every model you pass in "
+                         "--models must be listed, or the run would silently "
+                         "mix two run sets in one comparison.")
     args = ap.parse_args()
+
+    for item in args.out_dir:
+        mk, _, d = item.partition("=")
+        if mk not in MODELS or not d:
+            ap.error("--out-dir wants MODEL=DIR with MODEL in %s, got %r"
+                     % (list(MODELS), item))
+        OUT_DIR_OVERRIDE[mk] = d
+    if OUT_DIR_OVERRIDE:
+        missing = [mk for mk in args.models if mk not in OUT_DIR_OVERRIDE]
+        if missing:
+            ap.error("--out-dir given but %s left on the config default: that "
+                     "would compare a replicate against the original inside "
+                     "one difference cell. Pass every model or none."
+                     % missing)
+        print("out_dir override: %s" % OUT_DIR_OVERRIDE)
 
     base_cfg = json.load(open(_resolve(MODELS["phase2"][0])))
     n_folds, bs = base_cfg["n_folds"], base_cfg["batch_size"]
@@ -252,9 +280,14 @@ def main():
         "provenance": {
             "device": str(DEVICE), "n_boot": args.n_boot, "seed": args.seed,
             "n_folds": n_folds, "batch_size": bs, "test_rows": len(dp),
-            "run": "GPU 600-epoch 5-fold (section 5.9) -- do NOT mix with the "
-                   "CPU runs in sections 5.2/5.3/5.8",
+            "run": ("REPLICATE run set %s -- NOT the original run of "
+                    "section 5.9; do not quote these as the reported values"
+                    % sorted(set(OUT_DIR_OVERRIDE.values()))
+                    if OUT_DIR_OVERRIDE else
+                    "GPU 600-epoch 5-fold (section 5.9) -- do NOT mix with "
+                    "the CPU runs in sections 5.2/5.3/5.8"),
             "configs": {k: MODELS[k][0] for k in args.models},
+            "out_dir_override": dict(OUT_DIR_OVERRIDE),
             "missing_checkpoints": miss_all,
         },
         "absolute": abs_rows,
