@@ -1,0 +1,311 @@
+{
+ "decomposition": {
+  "gpu600": {
+   "head_retrain_gain": 0.015286929906660252,
+   "identity_residual": 0.0,
+   "phase2_self_readout": 0.8601130700933397,
+   "phase2_trunk_same_head": 0.8754,
+   "phase3_self_readout": 0.784194015126603,
+   "phase3_trunk_same_head": 0.8518,
+   "readout_loss": 0.06760598487339697,
+   "rounding_bound": 0.0001,
+   "self_readout_gap": 0.07591905496673668,
+   "trunk_share": 0.023599999999999954
+  },
+  "rep2": {
+   "head_retrain_gain": 0.01440147218779253,
+   "identity_residual": 0.0,
+   "phase2_self_readout": 0.8573985278122075,
+   "phase2_trunk_same_head": 0.8718,
+   "phase3_self_readout": 0.7808609010194015,
+   "phase3_trunk_same_head": 0.8454,
+   "readout_loss": 0.06453909898059851,
+   "rounding_bound": 0.0001,
+   "self_readout_gap": 0.07653762679280596,
+   "trunk_share": 0.02639999999999998
+  }
+ },
+ "gap_by_seed": {
+  "ln/gpu600/auprc": {
+   "all_five_same_sign": true,
+   "max": 0.0384,
+   "mean": 0.0318,
+   "min": 0.0235,
+   "per_seed": [
+    0.0335,
+    0.0384,
+    0.0235,
+    0.035,
+    0.0283
+   ]
+  },
+  "ln/gpu600/auroc": {
+   "all_five_same_sign": true,
+   "max": 0.0344,
+   "mean": 0.0311,
+   "min": 0.0257,
+   "per_seed": [
+    0.0332,
+    0.0344,
+    0.0257,
+    0.0315,
+    0.0308
+   ]
+  },
+  "ln/rep2/auprc": {
+   "all_five_same_sign": true,
+   "max": 0.0373,
+   "mean": 0.0348,
+   "min": 0.03,
+   "per_seed": [
+    0.0373,
+    0.03,
+    0.0349,
+    0.0368,
+    0.0349
+   ]
+  },
+  "ln/rep2/auroc": {
+   "all_five_same_sign": true,
+   "max": 0.0391,
+   "mean": 0.0365,
+   "min": 0.0349,
+   "per_seed": [
+    0.0391,
+    0.0352,
+    0.036,
+    0.0372,
+    0.0349
+   ]
+  },
+  "none/gpu600/auprc": {
+   "all_five_same_sign": true,
+   "max": 0.0379,
+   "mean": 0.0319,
+   "min": 0.0251,
+   "per_seed": [
+    0.0366,
+    0.0275,
+    0.0322,
+    0.0379,
+    0.0251
+   ]
+  },
+  "none/gpu600/auroc": {
+   "all_five_same_sign": true,
+   "max": 0.0253,
+   "mean": 0.0236,
+   "min": 0.0215,
+   "per_seed": [
+    0.0249,
+    0.0215,
+    0.0226,
+    0.0253,
+    0.0234
+   ]
+  },
+  "none/rep2/auprc": {
+   "all_five_same_sign": true,
+   "max": 0.0328,
+   "mean": 0.0284,
+   "min": 0.0243,
+   "per_seed": [
+    0.0328,
+    0.0243,
+    0.0271,
+    0.0279,
+    0.0298
+   ]
+  },
+  "none/rep2/auroc": {
+   "all_five_same_sign": true,
+   "max": 0.0281,
+   "mean": 0.0264,
+   "min": 0.0254,
+   "per_seed": [
+    0.0261,
+    0.0266,
+    0.0254,
+    0.0257,
+    0.0281
+   ]
+  }
+ },
+ "layernorm_contrast": {
+  "cross_draw_overlap/auprc": {
+   "gpu600_ln_range": [
+    0.0235,
+    0.0384
+   ],
+   "overlap": true,
+   "rep2_none_range": [
+    0.0243,
+    0.0328
+   ]
+  },
+  "cross_draw_overlap/auroc": {
+   "gpu600_ln_range": [
+    0.0257,
+    0.0344
+   ],
+   "overlap": true,
+   "rep2_none_range": [
+    0.0254,
+    0.0281
+   ]
+  },
+  "gpu600/auprc": {
+   "all_seeds_same_sign": false,
+   "contrast_of_means": -9.999999999999593e-05,
+   "ln_mean": 0.0318,
+   "none_mean": 0.0319,
+   "paired_mean": -0.00012000000000000067,
+   "paired_per_seed": [
+    -0.0030999999999999986,
+    0.010899999999999996,
+    -0.0087,
+    -0.0029,
+    0.003199999999999998
+   ],
+   "ranges_disjoint": false,
+   "rounding_bound": 0.0001
+  },
+  "gpu600/auroc": {
+   "all_seeds_same_sign": true,
+   "contrast_of_means": 0.0075,
+   "ln_mean": 0.0311,
+   "none_mean": 0.0236,
+   "paired_mean": 0.007580000000000002,
+   "paired_per_seed": [
+    0.008300000000000002,
+    0.012900000000000002,
+    0.003100000000000002,
+    0.006200000000000001,
+    0.0074
+   ],
+   "ranges_disjoint": true,
+   "rounding_bound": 0.0001
+  },
+  "rep2/auprc": {
+   "all_seeds_same_sign": true,
+   "contrast_of_means": 0.006399999999999996,
+   "ln_mean": 0.0348,
+   "none_mean": 0.0284,
+   "paired_mean": 0.0063999999999999994,
+   "paired_per_seed": [
+    0.004499999999999997,
+    0.0057,
+    0.007800000000000001,
+    0.008899999999999998,
+    0.0051
+   ],
+   "ranges_disjoint": false,
+   "rounding_bound": 0.0001
+  },
+  "rep2/auroc": {
+   "all_seeds_same_sign": true,
+   "contrast_of_means": 0.010099999999999998,
+   "ln_mean": 0.0365,
+   "none_mean": 0.0264,
+   "paired_mean": 0.0101,
+   "paired_per_seed": [
+    0.013000000000000001,
+    0.008600000000000003,
+    0.010599999999999998,
+    0.011499999999999996,
+    0.0068000000000000005
+   ],
+   "ranges_disjoint": true,
+   "rounding_bound": 0.0001
+  }
+ },
+ "provenance": {
+  "aggregates": {
+   "gpu600": "C:\\Users\\rsrehab\\Desktop\\\uacf5\ubd80\\Cartcell-Caspnet\\codes\\custom_codes\\reports_gpu600_aggregate.json",
+   "rep2": "C:\\Users\\rsrehab\\Desktop\\\uacf5\ubd80\\Cartcell-Caspnet\\codes\\custom_codes\\reports_rep2_aggregate.json"
+  },
+  "estimator": "per-fold mean, every cell",
+  "head_seeds": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "note": "head seeds are paired across trunk draws: seed s on gpu600 is compared with seed s on rep2, so the difference isolates the trunk draw.  Gap means come from the probe's own printed mean (computed unrounded); per-seed shifts are differences of 4-decimal displayed values where probe_full_precision is false",
+  "probe_full_precision": false,
+  "probe_sources": {
+   "gpu600/ln": "reports_trunk_probe\\probe_gpu600_ln.txt",
+   "gpu600/none": "reports_trunk_probe\\probe_gpu600_none.txt",
+   "rep2/ln": "reports_trunk_probe\\probe_rep2_ln.txt",
+   "rep2/none": "reports_trunk_probe\\probe_rep2_none.txt"
+  },
+  "rounding_bound_on_derived_differences": 0.0001
+ },
+ "trunk_draw_shift": {
+  "ln/auprc": {
+   "gap_positive_in_all_10_cells": true,
+   "gpu600_mean": 0.0318,
+   "paired_mean": 0.0030399999999999997,
+   "paired_per_seed": [
+    0.003799999999999998,
+    -0.008399999999999998,
+    0.0114,
+    0.001799999999999996,
+    0.006600000000000002
+   ],
+   "rep2_mean": 0.0348,
+   "rounding_bound": 0.0001,
+   "shift_of_means": 0.0029999999999999957,
+   "shift_over_gap": 0.09433962264150929
+  },
+  "ln/auroc": {
+   "gap_positive_in_all_10_cells": true,
+   "gpu600_mean": 0.0311,
+   "paired_mean": 0.005359999999999999,
+   "paired_per_seed": [
+    0.0059000000000000025,
+    0.0008000000000000021,
+    0.010299999999999997,
+    0.005699999999999997,
+    0.0040999999999999995
+   ],
+   "rep2_mean": 0.0365,
+   "rounding_bound": 0.0001,
+   "shift_of_means": 0.0053999999999999986,
+   "shift_over_gap": 0.1736334405144694
+  },
+  "none/auprc": {
+   "gap_positive_in_all_10_cells": true,
+   "gpu600_mean": 0.0319,
+   "paired_mean": -0.0034800000000000005,
+   "paired_per_seed": [
+    -0.003799999999999998,
+    -0.0032000000000000015,
+    -0.0051,
+    -0.010000000000000002,
+    0.004699999999999999
+   ],
+   "rep2_mean": 0.0284,
+   "rounding_bound": 0.0001,
+   "shift_of_means": -0.003499999999999996,
+   "shift_over_gap": 0.10971786833855789
+  },
+  "none/auroc": {
+   "gap_positive_in_all_10_cells": true,
+   "gpu600_mean": 0.0236,
+   "paired_mean": 0.002840000000000001,
+   "paired_per_seed": [
+    0.0012000000000000031,
+    0.0051,
+    0.0028000000000000004,
+    0.00040000000000000105,
+    0.004699999999999999
+   ],
+   "rep2_mean": 0.0264,
+   "rounding_bound": 0.0001,
+   "shift_of_means": 0.0028000000000000004,
+   "shift_over_gap": 0.11864406779661019
+  }
+ }
+}

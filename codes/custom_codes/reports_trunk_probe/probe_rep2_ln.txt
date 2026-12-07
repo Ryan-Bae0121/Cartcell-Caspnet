@@ -1,0 +1,34 @@
+TRUNK_SET=rep2  HEAD_NORM=ln
+  trunks: reports_phase2_rep2/checkpoints/phase2_fold%d.pt | reports_phase3_rep2/checkpoints/phase3_fold%d.pt
+
+  Phase2 trunk + Phase2 head         feature scale: mean|x| 1.0247  std 1.3493  rownorm 18.373  (dim 192)
+  Phase2 trunk + Phase2 head         fold 0  AUROC 0.8377 0.8401 0.8398 0.8377 0.8423 | AUPRC 0.3489 0.3468 0.3574 0.3517 0.3567
+  Phase2 trunk + Phase2 head         fold 1  AUROC 0.8600 0.8599 0.8610 0.8593 0.8579 | AUPRC 0.3953 0.3800 0.3883 0.3951 0.3886
+  Phase2 trunk + Phase2 head         fold 2  AUROC 0.8594 0.8582 0.8589 0.8576 0.8590 | AUPRC 0.3550 0.3606 0.3590 0.3591 0.3604
+  Phase2 trunk + Phase2 head         fold 3  AUROC 0.8637 0.8635 0.8633 0.8639 0.8652 | AUPRC 0.3896 0.3898 0.3891 0.3924 0.3885
+  Phase2 trunk + Phase2 head         fold 4  AUROC 0.8680 0.8670 0.8718 0.8663 0.8678 | AUPRC 0.3663 0.3667 0.3687 0.3715 0.3627
+Phase2 trunk + Phase2 head           per-fold mean by seed: AUROC 0.8578 0.8577 0.8589 0.8570 0.8584 | AUPRC 0.3710 0.3688 0.3725 0.3740 0.3714
+Phase2 trunk + Phase2 head           AUROC 0.8580 [0.8570, 0.8589]   AUPRC 0.3715 [0.3688, 0.3740]   (mean over 5 seeds [min, max])
+
+  Phase3 trunk + Phase2 head         feature scale: mean|x| 1.2481  std 1.6939  rownorm 22.517  (dim 192)
+  Phase3 trunk + Phase2 head         fold 0  AUROC 0.8050 0.8077 0.8078 0.8168 0.8069 | AUPRC 0.3384 0.3417 0.3408 0.3438 0.3356
+  Phase3 trunk + Phase2 head         fold 1  AUROC 0.8214 0.8170 0.8218 0.8181 0.8278 | AUPRC 0.3193 0.3208 0.3253 0.3279 0.3365
+  Phase3 trunk + Phase2 head         fold 2  AUROC 0.8014 0.8210 0.8234 0.8190 0.8158 | AUPRC 0.3252 0.3375 0.3395 0.3333 0.3257
+  Phase3 trunk + Phase2 head         fold 3  AUROC 0.8033 0.8050 0.8001 0.7825 0.8076 | AUPRC 0.3127 0.3133 0.3057 0.2984 0.3206
+  Phase3 trunk + Phase2 head         fold 4  AUROC 0.8623 0.8622 0.8619 0.8624 0.8597 | AUPRC 0.3728 0.3808 0.3769 0.3823 0.3640
+Phase3 trunk + Phase2 head           per-fold mean by seed: AUROC 0.8187 0.8226 0.8230 0.8198 0.8236 | AUPRC 0.3337 0.3388 0.3376 0.3371 0.3365
+Phase3 trunk + Phase2 head           AUROC 0.8215 [0.8187, 0.8236]   AUPRC 0.3368 [0.3337, 0.3388]   (mean over 5 seeds [min, max])
+
+  Phase3 trunk(+full) + Phase2 head  feature scale: mean|x| 0.8387  std 1.3148  rownorm 22.698  (dim 320)
+  Phase3 trunk(+full) + Phase2 head  fold 0  AUROC 0.8146 0.8111 0.8153 0.8083 0.8175 | AUPRC 0.3457 0.3372 0.3503 0.3533 0.3405
+  Phase3 trunk(+full) + Phase2 head  fold 1  AUROC 0.8274 0.8222 0.8200 0.8251 0.8324 | AUPRC 0.3187 0.3175 0.3294 0.3328 0.3524
+  Phase3 trunk(+full) + Phase2 head  fold 2  AUROC 0.8110 0.8201 0.8102 0.8086 0.8162 | AUPRC 0.3342 0.3351 0.3313 0.3331 0.3337
+  Phase3 trunk(+full) + Phase2 head  fold 3  AUROC 0.8066 0.7553 0.8003 0.7714 0.8051 | AUPRC 0.3286 0.2857 0.3108 0.2868 0.3167
+  Phase3 trunk(+full) + Phase2 head  fold 4  AUROC 0.8635 0.8628 0.8622 0.8621 0.8631 | AUPRC 0.3734 0.3814 0.3743 0.3736 0.3855
+Phase3 trunk(+full) + Phase2 head    per-fold mean by seed: AUROC 0.8246 0.8143 0.8216 0.8151 0.8269 | AUPRC 0.3401 0.3314 0.3392 0.3359 0.3458
+Phase3 trunk(+full) + Phase2 head    AUROC 0.8205 [0.8143, 0.8269]   AUPRC 0.3385 [0.3314, 0.3458]   (mean over 5 seeds [min, max])
+
+GAP Phase2 - Phase3 trunk, same head, seed-paired:
+  AUROC  +0.0391 +0.0352 +0.0360 +0.0372 +0.0349   -> mean +0.0365 [+0.0349, +0.0391]
+  AUPRC  +0.0373 +0.0300 +0.0349 +0.0368 +0.0349   -> mean +0.0348 [+0.0300, +0.0373]
+  sign stable across seeds: AUROC True  AUPRC True

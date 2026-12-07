@@ -207,3 +207,21 @@ if k2 in summary and k3 in summary:
     out.write("  sign stable across seeds: AUROC %s  AUPRC %s\n"
               % (all(x > 0 for x in dA) or all(x < 0 for x in dA),
                  all(x > 0 for x in dP) or all(x < 0 for x in dP)))
+
+# Persist FULL PRECISION. The text block above rounds to 4 decimals, and
+# operating rule 4 forbids computing a difference from displayed values: a
+# downstream script that wants the trunk-draw shift (rep2 minus gpu600 at the
+# same head seed) must subtract the unrounded per-seed means, not these.
+_jp = os.environ.get("PROBE_JSON")
+if _jp:
+    json.dump({"trunk_set": TRUNK_SET,
+               "head_norm": os.environ.get("HEAD_NORM", "none"),
+               "seeds": SEEDS,
+               "trunks": {"phase2": P2_CKPT, "phase3": P3_CKPT},
+               "per_seed_perfold_mean": {
+                   t: {"auroc": summary[t][0], "auprc": summary[t][1]}
+                   for t in summary},
+               "gap_phase2_minus_phase3_by_seed": {
+                   "auroc": dA, "auprc": dP}},
+              open(_jp, "w"), indent=1, sort_keys=True)
+    out.write("  full-precision JSON: %s\n" % _jp)

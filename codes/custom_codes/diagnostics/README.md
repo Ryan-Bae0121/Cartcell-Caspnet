@@ -226,3 +226,50 @@ side, as every verdict-table row does — is narrowed to a single claim's four
 values when the row names its claim. When it names none, it falls back to the
 union of the three tables, which is a weaker check; that count is reported
 separately so the weakening stays visible.
+
+## trunk_variance.py (2026-12-07)
+
+`probe_trunk_samehead.py` re-trains the HEAD with 5 seeds on a FROZEN trunk.
+That measures head-training variance. It does not measure trunk-training
+variance: each trunk is the product of a single training run. Section 5.12's
+tail tag said so explicitly, and the number it applied to -- the same-head
+gap +0.0236, and +0.0311 under LayerNorm -- was the paper's statistically
+firmest cell with a missing denominator.
+
+The rep2 replicate (section 5.14) is a second independent draw of all three
+arms, so it gives a second draw of both trunks. `TRUNK_SET` in
+`probe_trunk_samehead.py` switches the run set, and it switches **both**
+arms together on purpose: probing a replicate Phase3 trunk against an
+original Phase2 trunk would put two different training draws on the two
+sides of one gap.
+
+`trunk_variance.py` trains nothing. It reads the four probe runs
+(2 trunk draws x 2 head normalizations) plus both aggregate JSONs and
+reports the gap per head seed, the seed-paired trunk-draw shift, the
+LayerNorm contrast within each draw, and the per-fold decomposition on both
+draws.
+
+Two things in it are deliberate:
+
+- **Gap means come from the probe's own printed mean**, not from averaging
+  the 4-decimal per-seed values. Operating rule 4 (differences are computed
+  from full-precision originals, never from displayed values) was written
+  after this script's first draft averaged displayed values and produced
+  +0.0235 where the probe says +0.0236. Anything the script still has to
+  derive by subtracting two displayed numbers is stamped with
+  `rounding_bound: 1e-4` in the JSON and in the printed output.
+- **`PROBE_JSON` was added to the probe after the 2026-12-07 runs**, so
+  those four runs are text-sourced and carry that bound. A future run
+  writes full precision and the script prefers the JSON automatically
+  (`probe_full_precision: true` in the record).
+
+What n=2 supports: the second draw did not move the gap's sign in any of the
+10 cells (2 draws x 5 head seeds) and moved its magnitude by 9-17%. What it
+does not support: a claim that the gap is stable within some interval. Two
+draws are not a distribution.
+
+One asymmetry the script's output makes visible and the document now records:
+the "the two 5-seed ranges do not overlap" statement that justified ruling
+out a feature-scale confound holds WITHIN a trunk draw only. Across draws,
+rep2's unnormalized range [+0.0254, +0.0281] sits inside gpu600's LayerNorm
+range [+0.0257, +0.0344].
