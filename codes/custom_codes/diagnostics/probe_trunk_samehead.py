@@ -125,16 +125,30 @@ folds = list(kf.split(np.arange(len(train_dp.labels))))
 # repeats, so extra seeds are nearly free.
 SEEDS = [0, 1, 2, 3, 4]
 
+# Which TRUNK training draw to probe. The head seeds measure head variance;
+# the trunk was a single draw, so the probe's numbers carried no denominator
+# for trunk training variance. TRUNK_SET=rep2 points the same probe at the
+# replicate's trunks, which fills that in. Default stays gpu600 so the
+# published numbers reproduce. Both arms move together or not at all: probing
+# a replicate Phase3 trunk against an original Phase2 trunk would put two
+# different training draws on the two sides of one gap.
+TRUNK_SET = os.environ.get("TRUNK_SET", "gpu600")
+_suf = "gpu600" if TRUNK_SET == "gpu600" else TRUNK_SET
+P2_CKPT = "reports_phase2_%s/checkpoints/phase2_fold%%d.pt" % _suf
+P3_CKPT = "reports_phase3_%s/checkpoints/phase3_fold%%d.pt" % _suf
+
 CASES = [
-    ("Phase2 trunk + Phase2 head", c2, build2,
-     "reports_phase2_gpu600/checkpoints/phase2_fold%d.pt", False),
-    ("Phase3 trunk + Phase2 head", c3, build3,
-     "reports_phase3_gpu600/checkpoints/phase3_fold%d.pt", False),
-    ("Phase3 trunk(+full) + Phase2 head", c3, build3,
-     "reports_phase3_gpu600/checkpoints/phase3_fold%d.pt", True),
+    ("Phase2 trunk + Phase2 head", c2, build2, P2_CKPT, False),
+    ("Phase3 trunk + Phase2 head", c3, build3, P3_CKPT, False),
+    ("Phase3 trunk(+full) + Phase2 head", c3, build3, P3_CKPT, True),
 ]
 
-out.write("HEAD_NORM=%s\n\n" % NORM)
+out.write("TRUNK_SET=%s  HEAD_NORM=%s\n" % (TRUNK_SET, NORM))
+out.write("  trunks: %s | %s\n\n" % (P2_CKPT, P3_CKPT))
+for _p in (P2_CKPT, P3_CKPT):
+    for _k in range(5):
+        if not os.path.exists(_p % _k):
+            raise SystemExit("missing trunk checkpoint: %s" % (_p % _k))
 
 summary = {}
 

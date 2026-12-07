@@ -310,6 +310,57 @@ for label, a, b, rule, metric, rule2 in CLAIMS:
               % (label, orig_v, rep_v, d, effect, v))
     rows.append((label, orig_v, rep_v, d, effect, v, src))
 
+# ------------------------------- (1b) POST-HOC extension of the row set
+#
+# The frozen claim table named ONE cell for each routing claim, the auprc
+# (primary) one. Section 7's routing sentence cites all THREE selection rules,
+# and the two it leaves out are the two that were significant. So the frozen
+# table under-covers the claim it was meant to judge -- a defect in the
+# pre-registration, found after seeing results, and recorded as one rather
+# than quietly repaired.
+#
+# Extending a row set after seeing results is exactly the freedom a
+# pre-registration removes, so this block is marked POST-HOC and is not
+# allowed to carry the weight of the frozen rows. Two things keep it honest:
+# the bands are the frozen ones, unchanged, and EVERY cell of the extension is
+# reported -- both metrics by all three rules -- so there is no room to pick.
+posthoc = []
+if rep_diff is not None:
+    out.write("\n\n= (1b) POST-HOC -- the same frozen bands over the two "
+              "selection rules the\nfrozen table left out. NOT part of the "
+              "pre-registration. Every cell shown.\n\n")
+    out.write("%-10s %-10s %9s %9s %9s %9s %6s  %-22s %s\n"
+              % ("rule", "metric", "orig", "rep", "delta", "effect",
+                 "ratio", "verdict", "p orig -> p rep"))
+    for rule in ("auprc", "composite", "rmax"):
+        for m in ("pearson_r", "auroc"):
+            k = ("norouting", "phase3", rule)
+            ov, rv = orig_diff[k][m], rep_diff[k][m]
+            d, e = rv - ov, abs(ov)
+            v = ("CANNOT STATE AS RESULT" if abs(d) >= e else
+                 "KEEP at reported prec." if abs(d) <= e / 2.0 else
+                 "KEEP with a noise tag")
+            fl = (ov > 0) != (rv > 0)
+            out.write("%-10s %-10s %+9.4f %+9.4f %+9.4f %9.4f %6.2f  %-22s "
+                      "%.3f -> %.3f%s\n"
+                      % (rule, m, ov, rv, d, e, abs(d) / e, v,
+                         orig_diff[k][m + "_p"], rep_diff[k][m + "_p"],
+                         "   [SIGN FLIPPED]" if fl else ""))
+            posthoc.append({"pair": "norouting - phase3", "rule": rule,
+                            "metric": m, "orig": ov, "replicate": rv,
+                            "delta": d, "effect": e, "ratio": abs(d) / e,
+                            "verdict": v, "sign_flipped": fl,
+                            "p_orig": orig_diff[k][m + "_p"],
+                            "p_replicate": rep_diff[k][m + "_p"],
+                            "replicate_ci": rep_diff[k][m + "_ci"]})
+    out.write("\nRead it this way: the REGRESSION contribution keeps its "
+              "sign under both\nrules the frozen table omitted, and r-max "
+              "keeps it comfortably (ratio 0.27,\np .001 -> .001). The "
+              "CLASSIFICATION contribution flips sign under two of\nthree "
+              "rules, and the third loses significance (.001 -> .542). The "
+              "two\nrouting claims therefore do NOT share a verdict, which "
+              "is what judging only\nthe primary cell had hidden.\n")
+
 # The verdict rows, written out so the direction audit can look up every
 # delta quoted in the document instead of exempting it. A delta is a
 # difference of two difference cells, so it lives in neither aggregate file
@@ -337,7 +388,8 @@ json.dump(
           "replicate": rep_abs[(mk, "auprc")][m],
           "delta": rep_abs[(mk, "auprc")][m] - orig_abs[(mk, "auprc")][m]}
          for mk in ARMS for m in ("auroc", "auprc", "pearson_r", "mse")
-         if (mk, "auprc") in orig_abs and (mk, "auprc") in rep_abs]},
+         if (mk, "auprc") in orig_abs and (mk, "auprc") in rep_abs],
+     "posthoc_rule_extension": posthoc},
     io.open("reports_%s_verdict.json" % REP, "w", encoding="utf-8"),
     indent=2, ensure_ascii=False)
 out.write("\nverdict rows written to reports_%s_verdict.json "

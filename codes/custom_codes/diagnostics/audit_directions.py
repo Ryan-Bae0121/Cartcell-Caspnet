@@ -174,6 +174,18 @@ if os.path.exists(VERDICT):
         for slot in ("orig", "replicate", "delta"):
             vd_entries.append(((r["model"], "absolute", r["rule"],
                                 r["metric"]), slot, r[slot]))
+    # The post-hoc extension over the two selection rules the frozen table
+    # left out. Post-hoc in STATUS, but its numbers are as sourced as any
+    # other, so they are checked rather than exempted.
+    for r in json.load(io.open(VERDICT, encoding="utf-8")).get(
+            "posthoc_rule_extension", []):
+        for slot in ("orig", "replicate", "delta", "effect"):
+            vd_entries.append((("posthoc", "norout-phase3", r["rule"],
+                                r["metric"]), slot, r[slot]))
+        for slot, x in (("ci_lo", r["replicate_ci"][0]),
+                        ("ci_hi", r["replicate_ci"][1])):
+            vd_entries.append((("posthoc", "norout-phase3", r["rule"],
+                                r["metric"]), slot, x))
 by_val_rep = _index(rep_entries)
 by_val_vd = _index(vd_entries)
 vd_claims = sorted({k[0] for k, _, _ in vd_entries}, key=len, reverse=True)

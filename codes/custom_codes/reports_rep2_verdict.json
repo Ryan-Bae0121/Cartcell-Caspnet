@@ -164,5 +164,115 @@
       "replicate": 0.03137823452679688,
       "delta": 0.00013678540593699273
     }
+  ],
+  "posthoc_rule_extension": [
+    {
+      "pair": "norouting - phase3",
+      "rule": "auprc",
+      "metric": "pearson_r",
+      "orig": -0.00135607942328686,
+      "replicate": -0.0088215736509899,
+      "delta": -0.00746549422770304,
+      "effect": 0.00135607942328686,
+      "ratio": 5.505204267172054,
+      "verdict": "CANNOT STATE AS RESULT",
+      "sign_flipped": false,
+      "p_orig": 0.542,
+      "p_replicate": 0.001,
+      "replicate_ci": [
+        -0.013690065891378844,
+        -0.004306034709839358
+      ]
+    },
+    {
+      "pair": "norouting - phase3",
+      "rule": "auprc",
+      "metric": "auroc",
+      "orig": -0.013949358763564734,
+      "replicate": 0.0004995826271723125,
+      "delta": 0.014448941390737047,
+      "effect": 0.013949358763564734,
+      "ratio": 1.035814020962541,
+      "verdict": "CANNOT STATE AS RESULT",
+      "sign_flipped": true,
+      "p_orig": 0.072,
+      "p_replicate": 0.996,
+      "replicate_ci": [
+        -0.01705637252455704,
+        0.017459444863299797
+      ]
+    },
+    {
+      "pair": "norouting - phase3",
+      "rule": "composite",
+      "metric": "pearson_r",
+      "orig": -0.014995663519630553,
+      "replicate": -0.005130856653892901,
+      "delta": 0.009864806865737652,
+      "effect": 0.014995663519630553,
+      "ratio": 0.6578439728808139,
+      "verdict": "KEEP with a noise tag",
+      "sign_flipped": false,
+      "p_orig": 0.001,
+      "p_replicate": 0.026,
+      "replicate_ci": [
+        -0.009877353166017813,
+        -0.000598130050102892
+      ]
+    },
+    {
+      "pair": "norouting - phase3",
+      "rule": "composite",
+      "metric": "auroc",
+      "orig": -0.01103584347254194,
+      "replicate": 0.006647610856752584,
+      "delta": 0.017683454329294523,
+      "effect": 0.01103584347254194,
+      "ratio": 1.6023654533785634,
+      "verdict": "CANNOT STATE AS RESULT",
+      "sign_flipped": true,
+      "p_orig": 0.072,
+      "p_replicate": 0.308,
+      "replicate_ci": [
+        -0.006681085145096727,
+        0.019826848871409664
+      ]
+    },
+    {
+      "pair": "norouting - phase3",
+      "rule": "rmax",
+      "metric": "pearson_r",
+      "orig": -0.010388745354184103,
+      "replicate": -0.013162830699834593,
+      "delta": -0.00277408534565049,
+      "effect": 0.010388745354184103,
+      "ratio": 0.2670279471748932,
+      "verdict": "KEEP at reported prec.",
+      "sign_flipped": false,
+      "p_orig": 0.001,
+      "p_replicate": 0.001,
+      "replicate_ci": [
+        -0.018441556323312052,
+        -0.007853596297081428
+      ]
+    },
+    {
+      "pair": "norouting - phase3",
+      "rule": "rmax",
+      "metric": "auroc",
+      "orig": 0.05086535299623085,
+      "replicate": 0.006522904914881278,
+      "delta": -0.04434244808134957,
+      "effect": 0.05086535299623085,
+      "ratio": 0.8717613359458131,
+      "verdict": "KEEP with a noise tag",
+      "sign_flipped": false,
+      "p_orig": 0.001,
+      "p_replicate": 0.542,
+      "replicate_ci": [
+        -0.014054042951918552,
+        0.027570673312322574
+      ]
+    }
   ]
 }
