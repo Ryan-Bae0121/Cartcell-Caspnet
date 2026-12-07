@@ -310,3 +310,37 @@ before writing, so a relative path lands somewhere else. The first run of
 2026-12-07 hit exactly that (FileNotFoundError after the probe had already
 finished), which is harmless only because the probe is deterministic and could
 simply be re-run.
+
+## Four truth tables, not three (2026-12-07)
+
+A fourth table went in: `reports_repfull_delta.json`, written by
+`full_replicate_delta.py`, which until today only PRINTED its cells.
+
+That left the 1st full replicate as a class the document declared and the
+audit could not check -- 12 cells, reported as "declared 1st-replicate, NOT
+checked (no aggregate file)" on every run. A class that is never checked is
+where the next coincidence enters, and one already had: a `복제 집계` keyword
+was looking repfull's values up in rep2's table, which is how the
+REP_WORDS / REP2_WORDS split was found in the first place. Leaving the hole
+and relying on a promise not to cite those numbers would have been the third
+version of the same mistake.
+
+The alternative on the table was to declare them narrative-only and promise
+not to cite them in sections 0 and 7. Persisting them is strictly better and
+costs no GPU time, so that is what happened.
+
+What the file is NOT: an aggregate in the sense of `aggregate_gpu600.py`.
+No bootstrap, no CIs, point values recomputed from the stored test
+predictions, and `*_rep1` has fold 0 only. Its provenance block says so, and
+carries the per-arm gate verdict (`VOID` for phase2, `CONFOUNDED` for the two
+capsule arms -- the off-protocol warm-start source), so nobody can read these
+as the reported values of section 5.9.
+
+What it holds: the ensemble cells per arm and draw, the
+`no-routing - Phase3` contrast per draw, the draw-to-draw delta, the per-fold
+contrast with its sign-agreement count, and the fold-0 four-draw
+decomposition. `audit_directions.py` indexes all of it, and the `cmp` union
+gained the table too, so a side-by-side line is not weakened by the addition.
+
+Audit after the change: 12 checked against the 1st-replicate table, 0 left
+unchecked, 0 unsourced, 0 sign mismatches.

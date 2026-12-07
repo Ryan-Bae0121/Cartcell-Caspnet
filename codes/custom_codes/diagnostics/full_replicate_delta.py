@@ -316,3 +316,53 @@ for m in METS:
               % (m, " / ".join("+" if con[t[0]][m] > 0 else "-"
                                for t in SETS)))
 
+
+# ------------------------------------------------------- persisted truth table
+# Until 2026-12-07 this script only PRINTED. That left the 1st replicate's
+# numbers as a class the document declared but the audit could not check --
+# 12 cells with no truth table behind them. A class that is never checked is
+# where the next coincidence enters, and one already did: a `복제 집계` keyword
+# was looking the 1st replicate's values up in the SECOND replicate's table.
+#
+# So the cells go to disk. This is NOT an aggregate in the sense of
+# aggregate_gpu600.py: no bootstrap, no CI, and for rep1 only fold 0 exists.
+# It is exactly what this script computes, named so the audit can find it.
+_out = os.path.join(ROOT, "reports_%s_delta.json" % REP)
+_rec = {
+    "provenance": {
+        "rep_set": REP,
+        "script": "diagnostics/full_replicate_delta.py",
+        "gate": {tag: _gate(tag, False) for tag in status},
+        "note": ("NOT a bootstrap aggregate: point values only, recomputed "
+                 "from the stored test predictions. Do not quote these as "
+                 "the reported values of section 5.9."),
+        "n_folds": NF,
+    },
+    "ensemble": {
+        "%s/%s" % (tag, which): dict(ENS[(tag, which)])
+        for (tag, which) in ENS
+    },
+    "ensemble_contrast_norouting_minus_phase3": {
+        which: {m: (ENS[("norouting", which)][m]
+                    - ENS[("phase3", which)][m]) for m in METS}
+        for which in ("orig", "rep")
+    },
+    "per_fold_contrast_norouting_minus_phase3": {
+        "%s/%s" % (m, which): list(pf_c[(m, which)])
+        for (m, which) in pf_c
+    },
+    "per_fold_sign_agreement": {
+        m: sum(1 for k in range(NF)
+               if (pf_c[(m, "orig")][k] > 0) == (pf_c[(m, "rep")][k] > 0))
+        for m in METS
+    },
+    "fold0_four_draw_contrast": {tag: dict(con[tag]) for tag in con},
+}
+_rec["ensemble_contrast_delta_rep_minus_orig"] = {
+    m: (_rec["ensemble_contrast_norouting_minus_phase3"]["rep"][m]
+        - _rec["ensemble_contrast_norouting_minus_phase3"]["orig"][m])
+    for m in METS
+}
+json.dump(_rec, open(_out, "w"), indent=1, sort_keys=True)
+out.write("\nwrote %s\n" % _out)
+

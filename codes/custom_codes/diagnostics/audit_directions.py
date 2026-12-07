@@ -103,6 +103,8 @@ REP_AGG = os.path.join(SRC, "codes", "custom_codes",
                        "reports_rep2_aggregate.json")
 VERDICT = os.path.join(SRC, "codes", "custom_codes",
                        "reports_rep2_verdict.json")
+REPFULL = os.path.join(SRC, "codes", "custom_codes",
+                       "reports_repfull_delta.json")
 DOC = os.path.join(SRC, "docs", "project_status.md")
 
 out = io.open(1, "w", encoding="utf-8", closefd=False)
@@ -186,7 +188,38 @@ if os.path.exists(VERDICT):
                         ("ci_hi", r["replicate_ci"][1])):
             vd_entries.append((("posthoc", "norout-phase3", r["rule"],
                                 r["metric"]), slot, x))
+# The FIRST full replicate. Until 2026-12-07 full_replicate_delta.py only
+# printed, so these cells were a declared-but-unchecked CLASS -- and an
+# unchecked class is where the next coincidence enters. One already had: a
+# `복제 집계` keyword was looking repfull's values up in rep2's table. The
+# script now persists what it computes, so the class gets a table like every
+# other number. This is NOT an aggregate with CIs: point values recomputed
+# from the stored test predictions, and rep1 has fold 0 only.
+rf_entries = []
+if os.path.exists(REPFULL):
+    _rf = json.load(io.open(REPFULL, encoding="utf-8"))
+    for which, cells in _rf["ensemble_contrast_norouting_minus_phase3"].items():
+        for met, x in cells.items():
+            rf_entries.append((("norout-phase3", "repfull-ens", which, met),
+                               "est", x))
+    for met, x in _rf["ensemble_contrast_delta_rep_minus_orig"].items():
+        rf_entries.append((("norout-phase3", "repfull-ens", "delta", met),
+                           "est", x))
+    for key, vals in _rf["per_fold_contrast_norouting_minus_phase3"].items():
+        met, _, which = key.partition("/")
+        for k, x in enumerate(vals):
+            rf_entries.append((("norout-phase3", "repfull-pf", which, met),
+                               "fold%d" % k, x))
+    for tag, cells in _rf["fold0_four_draw_contrast"].items():
+        for met, x in cells.items():
+            rf_entries.append((("fold0-4draw", tag, "-", met), "est", x))
+    for tag, cells in _rf["ensemble"].items():
+        arm, _, which = tag.partition("/")
+        for met, x in cells.items():
+            rf_entries.append((("absolute", arm, which, met), "est", x))
+
 by_val_rep = _index(rep_entries)
+by_val_rf = _index(rf_entries)
 by_val_vd = _index(vd_entries)
 vd_claims = sorted({k[0] for k, _, _ in vd_entries}, key=len, reverse=True)
 
@@ -355,7 +388,7 @@ def estimator(i):
 out.write("\n\n= EVERY SIGNED NUMBER IN SECTIONS 0 AND 5.9-7 =\n\n")
 pat = re.compile(r"[−+-]\s?0\.0\d{2,4}")
 n_agg = n_pf = n_rep = n_undeclared = n_unsourced = n_mismatch = 0
-n_vd = n_cmp = n_rep_decl = 0
+n_vd = n_cmp = n_rep_decl = n_rf = 0
 for i in range(len(lines)):
     if not in_scope(i) or in_skip(i):
         continue
@@ -378,11 +411,15 @@ for i in range(len(lines)):
             continue
 
         if est == "rep":
-            n_rep_decl += 1
-            out.write("L%-5d %-9s DECLARED 1st-replicate (no aggregate file; "
-                      "source: full_replicate_delta.py)\n" % (i + 1, sgn))
-            continue
-        if est == "rep2":
+            if not rf_entries:
+                n_rep_decl += 1
+                out.write("L%-5d %-9s DECLARED 1st-replicate (truth table "
+                          "MISSING -- run REP_SET=repfull "
+                          "full_replicate_delta.py)\n" % (i + 1, sgn))
+                continue
+            n_rf += 1
+            tables = [("rf", by_val_rf)]
+        elif est == "rep2":
             n_rep += 1
             tables = [("rep", by_val_rep)]
         elif est == "vd":
@@ -390,7 +427,8 @@ for i in range(len(lines)):
             tables = [("vd", by_val_vd)]
         elif est == "cmp":
             n_cmp += 1
-            tables = [("orig", by_val), ("rep", by_val_rep), ("vd", by_val_vd)]
+            tables = [("orig", by_val), ("rep", by_val_rep),
+                      ("vd", by_val_vd), ("rf", by_val_rf)]
         else:
             n_agg += 1
             tables = [("orig", by_val)]
@@ -443,7 +481,9 @@ out.write("checked against the verdict rows (%s):         %d\n"
 out.write("comparison lines: %d (a row naming one claim is narrowed to "
           "that claim;\n  the rest are checked against the union of the "
           "three tables, which is weaker)\n" % n_cmp)
-out.write("declared 1st-replicate, NOT checked (no aggregate file): %d\n"
+out.write("checked against the 1st-replicate table (%s):   %d\n"
+          % ("found" if rf_entries else "MISSING", n_rf))
+out.write("declared 1st-replicate, NOT checked (table missing):  %d\n"
           % n_rep_decl)
 out.write("UNDECLARED estimator (must be 0 -- fix the DOCUMENT):  %d\n"
           % n_undeclared)
