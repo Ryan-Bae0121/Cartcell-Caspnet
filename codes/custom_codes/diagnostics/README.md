@@ -197,3 +197,32 @@ model on the config default would put a replicate and the original on the two
 sides of a single difference cell. The override is recorded in
 `provenance.out_dir_override`, and `provenance.run` says REPLICATE, so the
 output file cannot later be quoted as the original run's.
+
+## Three truth tables, not one (2026-12-07)
+
+`audit_directions.py` used to hold one ground truth, the original run's
+aggregate, and anything else had to be *declared and skipped*. A skip that
+lasts is an exemption nobody audits, so the replicate numbers now get looked
+up too:
+
+| table | file | what is in it |
+|---|---|---|
+| original | `reports_gpu600_aggregate.json` | `differences`, estimate and both CI bounds |
+| 2nd replicate | `reports_rep2_aggregate.json` | the same cells for the replicate run set |
+| verdict | `reports_rep2_verdict.json` | each claim's orig / replicate / delta / effect, and the absolute shift behind it |
+
+The third exists because a verdict delta is a difference of two difference
+cells and an absolute shift is a difference of two absolute cells: neither is
+a cell of any aggregate, and only the verdict script knows how it was formed.
+It writes them out rather than leaving the document to assert them.
+
+One class is still unchecked, and is counted on its own line: the **first**
+full replicate, whose numbers `full_replicate_delta.py` prints without
+storing. Splitting it from the second replicate is what revealed that a single
+`복제 집계` keyword had been checking repfull's values against rep2's table.
+
+A **comparison line** — one that quotes the original and the replicate side by
+side, as every verdict-table row does — is narrowed to a single claim's four
+values when the row names its claim. When it names none, it falls back to the
+union of the three tables, which is a weaker check; that count is reported
+separately so the weakening stays visible.

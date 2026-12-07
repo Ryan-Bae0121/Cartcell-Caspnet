@@ -1,0 +1,168 @@
+{
+  "provenance": {
+    "run_set": "rep2",
+    "orig_aggregate": "reports_gpu600_aggregate.json",
+    "replicate_aggregate": "reports_rep2_aggregate.json",
+    "rule_frozen": "2026-12-06 20:30, section 5.14 [FROZEN]",
+    "estimator": "5-fold prediction ensemble on both sides",
+    "bands": {
+      "cannot_state": "|delta| >= effect",
+      "keep": "|delta| <= effect / 2",
+      "keep_with_noise_tag": "otherwise"
+    }
+  },
+  "rows": [
+    {
+      "claim": "분류 열세 (AUROC)",
+      "orig": -0.0361386689601092,
+      "replicate": -0.03447954873143977,
+      "delta": 0.0016591202286694307,
+      "effect": 0.0361386689601092,
+      "verdict": "KEEP at reported precision",
+      "source": "reports_rep2_aggregate.json differences"
+    },
+    {
+      "claim": "분류 열세 (AUPRC)",
+      "orig": -0.04279396917319889,
+      "replicate": -0.04374125837882459,
+      "delta": -0.000947289205625701,
+      "effect": 0.04279396917319889,
+      "verdict": "KEEP at reported precision",
+      "source": "reports_rep2_aggregate.json differences"
+    },
+    {
+      "claim": "회귀 우위 (r)",
+      "orig": 0.03759651974543532,
+      "replicate": 0.01734478453948929,
+      "delta": -0.02025173520594603,
+      "effect": 0.03759651974543532,
+      "verdict": "KEEP with a noise tag",
+      "source": "reports_rep2_aggregate.json differences"
+    },
+    {
+      "claim": "routing 회귀 기여 (r)",
+      "orig": -0.00135607942328686,
+      "replicate": -0.0088215736509899,
+      "delta": -0.00746549422770304,
+      "effect": 0.00135607942328686,
+      "verdict": "CANNOT STATE AS RESULT",
+      "source": "reports_rep2_aggregate.json differences"
+    },
+    {
+      "claim": "routing 분류 기여 (AUROC)",
+      "orig": -0.013949358763564734,
+      "replicate": 0.0004995826271723125,
+      "delta": 0.014448941390737047,
+      "effect": 0.013949358763564734,
+      "verdict": "CANNOT STATE AS RESULT  [SIGN FLIPPED]",
+      "source": "reports_rep2_aggregate.json differences"
+    },
+    {
+      "claim": "선택 규칙 역전 (r)",
+      "orig": 0.051406417533138904,
+      "replicate": 0.028037464613327123,
+      "delta": -0.02336895291981178,
+      "effect": 0.051406417533138904,
+      "verdict": "KEEP at reported precision",
+      "source": "reports_rep2_aggregate.json differences minus reports_rep2_aggregate.json differences"
+    }
+  ],
+  "absolute_shifts": [
+    {
+      "model": "phase2",
+      "rule": "auprc",
+      "metric": "auroc",
+      "orig": 0.9107021981635596,
+      "replicate": 0.9065952495383605,
+      "delta": -0.004106948625199114
+    },
+    {
+      "model": "phase2",
+      "rule": "auprc",
+      "metric": "auprc",
+      "orig": 0.46160287475124695,
+      "replicate": 0.4758782765713292,
+      "delta": 0.014275401820082245
+    },
+    {
+      "model": "phase2",
+      "rule": "auprc",
+      "metric": "pearson_r",
+      "orig": 0.7111449248003104,
+      "replicate": 0.7380936514784999,
+      "delta": 0.026948726678189483
+    },
+    {
+      "model": "phase2",
+      "rule": "auprc",
+      "metric": "mse",
+      "orig": 0.03771658070338881,
+      "replicate": 0.03518514305482403,
+      "delta": -0.0025314376485647827
+    },
+    {
+      "model": "phase3",
+      "rule": "auprc",
+      "metric": "auroc",
+      "orig": 0.8745635292034504,
+      "replicate": 0.8721157008069207,
+      "delta": -0.002447828396529683
+    },
+    {
+      "model": "phase3",
+      "rule": "auprc",
+      "metric": "auprc",
+      "orig": 0.41880890557804806,
+      "replicate": 0.4321370181925046,
+      "delta": 0.013328112614456544
+    },
+    {
+      "model": "phase3",
+      "rule": "auprc",
+      "metric": "pearson_r",
+      "orig": 0.7487414445457458,
+      "replicate": 0.7554384360179892,
+      "delta": 0.006696991472243452
+    },
+    {
+      "model": "phase3",
+      "rule": "auprc",
+      "metric": "mse",
+      "orig": 0.031104269277744418,
+      "replicate": 0.030499639480851878,
+      "delta": -0.0006046297968925404
+    },
+    {
+      "model": "norouting",
+      "rule": "auprc",
+      "metric": "auroc",
+      "orig": 0.8606141704398856,
+      "replicate": 0.872615283434093,
+      "delta": 0.012001112994207364
+    },
+    {
+      "model": "norouting",
+      "rule": "auprc",
+      "metric": "auprc",
+      "orig": 0.42557765888397603,
+      "replicate": 0.42403551914556675,
+      "delta": -0.001542139738409276
+    },
+    {
+      "model": "norouting",
+      "rule": "auprc",
+      "metric": "pearson_r",
+      "orig": 0.7473853651224589,
+      "replicate": 0.7466168623669993,
+      "delta": -0.000768502755459588
+    },
+    {
+      "model": "norouting",
+      "rule": "auprc",
+      "metric": "mse",
+      "orig": 0.03124144912085989,
+      "replicate": 0.03137823452679688,
+      "delta": 0.00013678540593699273
+    }
+  ]
+}

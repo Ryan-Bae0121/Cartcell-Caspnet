@@ -180,12 +180,15 @@ def per_fold_metrics(d):
 ENS = {mk: ens_metrics(rd) for mk, (_, rd, _) in ARMS.items()}
 PF = {mk: per_fold_metrics(rd) for mk, (_, rd, _) in ARMS.items()}
 
-orig_diff = {(d["a"], d["b"], d["rule"]): d
-             for d in json.load(open(ORIG_AGG))["differences"]}
+_oj = json.load(open(ORIG_AGG))
+orig_diff = {(d["a"], d["b"], d["rule"]): d for d in _oj["differences"]}
+orig_abs = {(r["model"], r["rule"]): r for r in _oj["absolute"]}
+rep_abs = {}
 rep_diff = None
 if os.path.exists(REP_AGG):
     jr = json.load(open(REP_AGG))
     rep_diff = {(d["a"], d["b"], d["rule"]): d for d in jr["differences"]}
+    rep_abs = {(r["model"], r["rule"]): r for r in jr["absolute"]}
     out.write("\nper-rule replicate aggregate found: %s\n"
               "  provenance.run = %s\n" % (REP_AGG, jr["provenance"]["run"]))
 else:
@@ -194,14 +197,76 @@ else:
 
 
 def rep_cell(a, b, rule, metric):
-    """(value, source). auprc comes from the primary checkpoints' own test
-    TSVs; any other rule needs the per-rule aggregate."""
+    """(value, source). The per-rule aggregate is preferred whenever it
+    exists, for EVERY rule: a row that spans two rules would otherwise
+    subtract a TSV-reconstructed cell from an aggregate cell, which is the
+    same quantity by two code paths and not something to put inside one
+    difference. The TSV route stays as the fallback for the auprc rows so a
+    verdict is available before the GPU aggregate has been run."""
+    if rep_diff is not None:
+        return rep_diff[(a, b, rule)][metric], "%s differences" % REP_AGG
     if rule == "auprc":
         return (ENS[a][metric] - ENS[b][metric],
                 "reports_{%s,%s}_%s/test_fold*.tsv ensemble" % (a, b, REP))
-    if rep_diff is None:
-        return None, None
-    return rep_diff[(a, b, rule)][metric], "%s differences" % REP_AGG
+    return None, None
+
+
+def jitter_band(mk, metric, n=12, scale=1e-7):
+    """How far a metric moves when the predictions are perturbed by an amount
+    smaller than the TSV's own decimal precision. For a saturating model this
+    is NOT negligible: ties at the top of the ranking reorder, and AUPRC is
+    read off the first few ranked rows. Measured, so the cross-check below
+    compares against this model's actual sensitivity instead of a constant
+    that happens to fit the well-behaved metrics."""
+    d = ARMS[mk][1]
+    probs, yhats = [], []
+    for k in range(NF):
+        t = pd.read_csv(os.path.join(d, "test_fold%d.tsv" % k), sep="	")
+        probs.append(t["cls_prob"].values)
+        yhats.append(t["reg_yhat"].values)
+    pm, ym = np.mean(probs, axis=0), np.mean(yhats, axis=0)
+    rng = np.random.default_rng(0)
+    v = []
+    for _ in range(n):
+        v.append(pooled_metrics(pd.DataFrame(
+            {"HLA": dp.alleles, "label": dp.labels,
+             "affinity": dp.affinities,
+             "cls_prob": pm + rng.normal(0, scale, pm.shape),
+             "reg_yhat": ym}))[metric])
+    return max(v) - min(v)
+
+
+if rep_diff is not None:
+    out.write("\ncross-check, aggregate cell vs the same cell rebuilt from "
+              "the test TSVs.\n"
+              "Two code paths for one quantity. The aggregate keeps the "
+              "model's float32\n"
+              "outputs and is the authoritative source for every number in "
+              "5.10 and in\n"
+              "the verdict below; the TSV is a 7-digit decimal round-trip "
+              "and is only a\n"
+              "path check.\n\n"
+              "The tolerance column is the metric's measured movement under a "
+              "1e-7\n"
+              "perturbation, i.e. how much it depends on the ORDER OF TIES. "
+              "It is used\n"
+              "here only to size the round-trip, and it is NOT an error bar "
+              "on the\n"
+              "reported metric: the aggregate's metrics handle ties exactly, "
+              "and the\n"
+              "uncertainty estimate for the reported values is the paired "
+              "bootstrap CI\n"
+              "in 5.10, not this. A large band means the model's "
+              "probabilities SATURATE,\n"
+              "which is a fact about that model and is reported as one.\n")
+    for a, b in (("phase3", "phase2"), ("norouting", "phase3")):
+        d = rep_diff[(a, b, "auprc")]
+        for m in ("auroc", "auprc", "pearson_r", "mse"):
+            g = abs(d[m] - (ENS[a][m] - ENS[b][m]))
+            tol = max(jitter_band(a, m), jitter_band(b, m), 1e-5)
+            out.write("  %-20s %-10s |diff| %.2e   tie/float band %.2e%s\n"
+                      % ("%s - %s" % (a, b), m, g, tol,
+                         "   *** EXCEEDS THE BAND ***" if g > tol else ""))
 
 
 # ----------------------------------------------------------- (1) verdicts
@@ -244,6 +309,39 @@ for label, a, b, rule, metric, rule2 in CLAIMS:
     out.write("%-26s %+9.4f %+9.4f %+9.4f %9.4f  %s\n"
               % (label, orig_v, rep_v, d, effect, v))
     rows.append((label, orig_v, rep_v, d, effect, v, src))
+
+# The verdict rows, written out so the direction audit can look up every
+# delta quoted in the document instead of exempting it. A delta is a
+# difference of two difference cells, so it lives in neither aggregate file
+# and only this script knows how it was formed.
+json.dump(
+    {"provenance": {
+        "run_set": REP,
+        "orig_aggregate": ORIG_AGG,
+        "replicate_aggregate": REP_AGG if os.path.exists(REP_AGG) else None,
+        "rule_frozen": "2026-12-06 20:30, section 5.14 [FROZEN]",
+        "estimator": "5-fold prediction ensemble on both sides",
+        "bands": {"cannot_state": "|delta| >= effect",
+                  "keep": "|delta| <= effect / 2",
+                  "keep_with_noise_tag": "otherwise"}},
+     "rows": [{"claim": lb, "orig": ov, "replicate": rv, "delta": dl,
+               "effect": ef, "verdict": vd, "source": sc}
+              for lb, ov, rv, dl, ef, vd, sc in rows],
+     # Why a claim moved is read off the two ABSOLUTE cells, and their
+     # difference is a third number that lives in neither aggregate file.
+     # Written here so the document can cite it with a source instead of
+     # leaving the reader to subtract two cells and trust the arithmetic.
+     "absolute_shifts": [
+         {"model": mk, "rule": "auprc", "metric": m,
+          "orig": orig_abs[(mk, "auprc")][m],
+          "replicate": rep_abs[(mk, "auprc")][m],
+          "delta": rep_abs[(mk, "auprc")][m] - orig_abs[(mk, "auprc")][m]}
+         for mk in ARMS for m in ("auroc", "auprc", "pearson_r", "mse")
+         if (mk, "auprc") in orig_abs and (mk, "auprc") in rep_abs]},
+    io.open("reports_%s_verdict.json" % REP, "w", encoding="utf-8"),
+    indent=2, ensure_ascii=False)
+out.write("\nverdict rows written to reports_%s_verdict.json "
+          "(the audit reads them)\n" % REP)
 
 out.write("\nband boundaries, frozen 2026-12-06 20:30 and not moved:\n"
           "  |delta| >= effect            -> cannot state as a result\n"

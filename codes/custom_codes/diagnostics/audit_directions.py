@@ -26,14 +26,33 @@ HOW A NUMBER IS CLASSIFIED (rewritten 2026-12-05, and this is the whole point)
     block override    a block (or the paragraph above it) containing a word
                       from AGG_WORDS, PF_WORDS or REP_WORDS overrides it.
 
-  aggregate -> must match a truth cell, and the sign must agree.
+  aggregate -> must match a cell of the ORIGINAL aggregate, sign agreeing.
   per-fold  -> not checked against the aggregate (it is legitimately absent).
-  replicate -> a REPLICATE run set's value. Aggregate estimator, but not a
-               cell of the original aggregate file, so a truth lookup
-               would call it unsourced. Declared, counted separately, and
-               sourced to diagnostics/full_replicate_delta.py.
+  2nd repl. -> checked against reports_rep2_aggregate.json the same way.
+  verdict   -> a band boundary or a delta: a difference of two difference
+               cells, or of two absolute cells, so it is in no aggregate
+               file. Checked against reports_rep2_verdict.json, which the
+               verdict script writes for exactly this purpose.
+  1st repl. -> the first full replicate produced no aggregate file (its
+               numbers are printed by full_replicate_delta.py, not stored),
+               so these stay declared and unchecked, counted on their own
+               line. This is the one remaining unchecked class.
+  comparison -> a line that deliberately puts the original cell and the
+               replicate cell side by side, which every verdict-table row
+               does. A row that NAMES its claim is narrowed to that claim's
+               four values, which is the full-strength check. A comparison
+               line that names no claim is checked against the union of the
+               three tables, which is weaker -- so it is declared with its
+               own word and counted separately. The weakening is visible in
+               the report instead of hidden in the aggregate count.
   undeclared -> REPORTED. The fix goes in the document, not in this script:
                 make the passage say which estimator it uses.
+
+  Added 2026-12-07, and the split earned itself at once: one word for both
+  replicates had been checking the FIRST replicate's values against the
+  SECOND's table, and the absolute-shift class caught a +0.0270 in the
+  document that is +0.0269 at full precision -- it had been computed by
+  subtracting two displayed 4dp values.
 
   The failure mode is now pointed the right way. An unclassifiable number
   produces a finding that annotates the document, instead of an exemption that
@@ -76,6 +95,14 @@ import re
 # repo root: this file is <repo>/codes/custom_codes/diagnostics/
 SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 AGG = os.path.join(SRC, "codes", "custom_codes", "reports_gpu600_aggregate.json")
+# The replicate run set's own aggregate and the verdict rows derived from the
+# two. Before these existed, a replicate value could only be DECLARED and left
+# unchecked; now it is looked up like any other number, which is the point --
+# an exemption that lasts is an exemption nobody audits.
+REP_AGG = os.path.join(SRC, "codes", "custom_codes",
+                       "reports_rep2_aggregate.json")
+VERDICT = os.path.join(SRC, "codes", "custom_codes",
+                       "reports_rep2_verdict.json")
 DOC = os.path.join(SRC, "docs", "project_status.md")
 
 out = io.open(1, "w", encoding="utf-8", closefd=False)
@@ -117,6 +144,39 @@ by_val = {}
 for k, v in truth.items():
     for slot, x in (("est", v[0]), ("lo", v[1]), ("hi", v[2])):
         by_val.setdefault(round(abs(x), 4), []).append((k, v, slot, x))
+
+
+def _index(entries):
+    """|value| at 4dp -> [(key tuple, None, slot, signed value)], the same
+    shape the aggregate index uses so one lookup serves every table."""
+    ix = {}
+    for key, slot, x in entries:
+        ix.setdefault(round(abs(x), 4), []).append((key, None, slot, x))
+    return ix
+
+
+rep_entries, vd_entries = [], []
+if os.path.exists(REP_AGG):
+    for r in json.load(open(REP_AGG))["differences"]:
+        for met in METS:
+            for slot, x in (("est", r[met]), ("lo", r[met + "_ci"][0]),
+                            ("hi", r[met + "_ci"][1])):
+                rep_entries.append(((r["a"], r["b"], r["rule"], met), slot, x))
+if os.path.exists(VERDICT):
+    for r in json.load(io.open(VERDICT, encoding="utf-8"))["rows"]:
+        for slot in ("orig", "replicate", "delta", "effect"):
+            if r.get(slot) is not None:
+                vd_entries.append(((r["claim"], "verdict", "-", "-"),
+                                   slot, r[slot]))
+    # The absolute cells and the shift between them. The shift is why a claim
+    # moved, and it is a third number that is in neither aggregate file.
+    for r in json.load(io.open(VERDICT, encoding="utf-8"))["absolute_shifts"]:
+        for slot in ("orig", "replicate", "delta"):
+            vd_entries.append(((r["model"], "absolute", r["rule"],
+                                r["metric"]), slot, r[slot]))
+by_val_rep = _index(rep_entries)
+by_val_vd = _index(vd_entries)
+vd_claims = sorted({k[0] for k, _, _ in vd_entries}, key=len, reverse=True)
 
 
 lines = open(DOC, encoding="utf-8").read().split("\n")
@@ -196,7 +256,25 @@ PF_WORDS = ("per-fold", "per-run", "fold별", "fold 간 범위",
 # direction right: an undeclared one is still REPORTED. Kept deliberately
 # narrow: the bare word 복제 is NOT enough, because that word alone once
 # exempted a genuine aggregate citation (see the docstring's failure list).
+# The FIRST full replicate has no aggregate file -- its numbers come from
+# diagnostics/full_replicate_delta.py, which prints rather than stores. Those
+# stay declared-and-unchecked. The second replicate does have one, so it gets
+# its own word and is looked up like any other number. Keeping one word for
+# both would have checked repfull's values against rep2's table, which is how
+# this split was found.
 REP_WORDS = ("복제 집계", "복제 앙상블")
+REP2_WORDS = ("2차 복제 집계",)
+# A quoted band boundary or verdict delta: a difference of two difference
+# cells, so it lives in neither aggregate file and only the verdict script
+# knows how it was formed. Looked up in reports_rep2_verdict.json.
+VD_WORDS = ("판정 Δ",)
+# A line that deliberately puts the original cell and the replicate cell side
+# by side -- which every row of the verdict table does, because that layout is
+# the point of the table. Such a line is checked against the UNION of the
+# three tables, which is a weaker check per number, so it is declared with its
+# own word and counted on its own line in the report: the weakening is visible
+# instead of hidden inside the aggregate count.
+CMP_WORDS = ("원본 대 복제",)
 SECTION_DEFAULT = {"5.10": "agg", "5.11": "agg", "6": "agg", "6.1": "agg",
                    "6.2": "agg", "5.13": "pf", "5.14": "pf", "5.15": "pf"}
 
@@ -216,9 +294,17 @@ def _decide(text):
     """'agg' | 'pf' | 'rep' | None. None unless exactly one class is
     named: a passage contrasting estimators must not be classified by a
     keyword hit."""
-    hit = [c for c, ws in (("pf", PF_WORDS), ("agg", AGG_WORDS),
-                           ("rep", REP_WORDS))
+    hit = [c for c, ws in (("cmp", CMP_WORDS), ("vd", VD_WORDS),
+                           ("rep2", REP2_WORDS), ("pf", PF_WORDS),
+                           ("agg", AGG_WORDS), ("rep", REP_WORDS))
            if any(w in text for w in ws)]
+    # "2차 복제 집계" contains "복제 집계", so the narrower word wins.
+    if "rep2" in hit:
+        hit = [c for c in hit if c != "rep"]
+    # "원본 대 복제" is a statement ABOUT the other classes, so a line that
+    # says it is a comparison line even when it also names an estimator.
+    if "cmp" in hit:
+        return "cmp"
     return hit[0] if len(hit) == 1 else None
 
 
@@ -257,6 +343,7 @@ def estimator(i):
 out.write("\n\n= EVERY SIGNED NUMBER IN SECTIONS 0 AND 5.9-7 =\n\n")
 pat = re.compile(r"[−+-]\s?0\.0\d{2,4}")
 n_agg = n_pf = n_rep = n_undeclared = n_unsourced = n_mismatch = 0
+n_vd = n_cmp = n_rep_decl = 0
 for i in range(len(lines)):
     if not in_scope(i) or in_skip(i):
         continue
@@ -271,28 +358,57 @@ for i in range(len(lines)):
         if est == "pf":
             n_pf += 1
             continue
-        if est == "rep":
-            n_rep += 1
-            continue
+
         if est is None:
             n_undeclared += 1
             out.write("L%-5d %-9s UNDECLARED ESTIMATOR | §%-5s %s\n"
                       % (i + 1, sgn, SECTION[i], ctx))
             continue
 
-        n_agg += 1
-        cand = by_val.get(round(val, 4))
-        if cand is None:
-            cand = [c for cs in by_val.values() for c in cs
-                    if round(abs(c[3]), 3) == round(val, 3)]
+        if est == "rep":
+            n_rep_decl += 1
+            out.write("L%-5d %-9s DECLARED 1st-replicate (no aggregate file; "
+                      "source: full_replicate_delta.py)\n" % (i + 1, sgn))
+            continue
+        if est == "rep2":
+            n_rep += 1
+            tables = [("rep", by_val_rep)]
+        elif est == "vd":
+            n_vd += 1
+            tables = [("vd", by_val_vd)]
+        elif est == "cmp":
+            n_cmp += 1
+            tables = [("orig", by_val), ("rep", by_val_rep), ("vd", by_val_vd)]
+        else:
+            n_agg += 1
+            tables = [("orig", by_val)]
+
+        # A verdict-table row names its claim, so its numbers are checked
+        # against that claim's four values alone instead of the union. This
+        # is the strong check back, for the one table where the comparison
+        # layout would otherwise have cost it.
+        if est == "cmp" and vd_claims:
+            here = [c for c in vd_claims if c in raw]
+            if len(here) == 1:
+                tables = [("vd:" + here[0], _index(
+                    [(k, slot, x) for k, slot, x in vd_entries
+                     if k[0] == here[0]]))]
+
+        cand = []
+        for which, tb in tables:
+            c = tb.get(round(val, 4))
+            if c is None:
+                c = [x for cs in tb.values() for x in cs
+                     if round(abs(x[3]), 3) == round(val, 3)]
+            cand += [(k, v, which + ":" + slot, x) for k, v, slot, x in c]
         if not cand:
             n_unsourced += 1
             out.write("L%-5d %-9s NO MATCH IN TRUTH    | §%-5s %s\n"
                       % (i + 1, sgn, SECTION[i], ctx))
             continue
-        tag = ";".join("%s-%s/%s/%s.%s %s"
+        tag = ";".join("%s-%s/%s/%s.%s%s"
                        % (k[0][:6], k[1][:6], k[2][:6], k[3], slot,
-                          "SIG" if v[4] else "ns")
+                          "" if v is None else (" SIG" if v[4] else " ns"))
                        for k, v, slot, x in cand[:3])
         # One convention only: no flipping. A value can legitimately match
         # several cells, so one candidate with the right sign is enough.
@@ -308,8 +424,15 @@ out.write("\naggregate numbers checked:                 %d\n" % n_agg)
 out.write("  unsourced (NO MATCH -- investigate each): %d\n" % n_unsourced)
 out.write("  SIGN MISMATCH (must be 0):                %d\n" % n_mismatch)
 out.write("declared per-fold / per-run (not checked):  %d\n" % n_pf)
-out.write("declared replicate-set (not in the original aggregate): %d\n"
-          % n_rep)
+out.write("checked against the REPLICATE aggregate (%s):  %d\n"
+          % ("found" if rep_entries else "MISSING", n_rep))
+out.write("checked against the verdict rows (%s):         %d\n"
+          % ("found" if vd_entries else "MISSING", n_vd))
+out.write("comparison lines: %d (a row naming one claim is narrowed to "
+          "that claim;\n  the rest are checked against the union of the "
+          "three tables, which is weaker)\n" % n_cmp)
+out.write("declared 1st-replicate, NOT checked (no aggregate file): %d\n"
+          % n_rep_decl)
 out.write("UNDECLARED estimator (must be 0 -- fix the DOCUMENT):  %d\n"
           % n_undeclared)
 out.write("\nexemptions by value: 0 (by design -- see the module docstring)\n")
