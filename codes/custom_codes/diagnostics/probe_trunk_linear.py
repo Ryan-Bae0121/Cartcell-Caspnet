@@ -47,6 +47,22 @@ out = io.open(1, "w", encoding="utf-8", closefd=False)
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 cfg = json.load(open("config/phase3_gpu600.json"))
 
+# TRUNK_SET switches the run set.  It moves BOTH ends of the drift together --
+# the warm-start source (Phase2 fold k) and the trained Phase3 trunk -- because
+# a drift measured from one run's warm-start to another run's final trunk would
+# put two different training draws on the two ends of one difference.
+# Default gpu600 so the published numbers reproduce unchanged.
+TRUNK_SET = os.environ.get("TRUNK_SET", "gpu600")
+_suf = "gpu600" if TRUNK_SET == "gpu600" else TRUNK_SET
+P2_CKPT = "reports_phase2_%s/checkpoints/phase2_fold%%d.pt" % _suf
+P3_CKPT = "reports_phase3_%s/checkpoints/phase3_fold%%d.pt" % _suf
+for _p in (P2_CKPT, P3_CKPT):
+    for _k in range(5):
+        if not os.path.exists(_p % _k):
+            raise SystemExit("missing trunk checkpoint: %s" % (_p % _k))
+out.write("TRUNK_SET=%s\n  warm-start source: %s\n  trained trunk:     %s\n\n"
+          % (TRUNK_SET, P2_CKPT, P3_CKPT))
+
 
 def rs(q):
     return q if os.path.isabs(q) else os.path.normpath(os.path.join(".", q))
@@ -87,15 +103,13 @@ for k in range(5):
     m = build_from_config(cfg).to(DEV)
 
     # epoch 0: Phase3 as the run actually initialised it -- Phase2's trunk copied in
-    p2 = torch.load(f"reports_phase2_gpu600/checkpoints/phase2_fold{k}.pt",
-                    map_location=DEV, weights_only=True)
+    p2 = torch.load(P2_CKPT % k, map_location=DEV, weights_only=True)
     copied = warm_start_from_phase2(m, p2)
     a0, p0, dim = probe(m)
 
     # final: the same trunk after 600 epochs of capsule training
-    m.load_state_dict(torch.load(
-        f"reports_phase3_gpu600/checkpoints/phase3_fold{k}.pt",
-        map_location=DEV, weights_only=True))
+    m.load_state_dict(torch.load(P3_CKPT % k, map_location=DEV,
+                                 weights_only=True))
     a1, p1, _ = probe(m)
 
     rows.append((k, a0, p0, a1, p1))
@@ -112,3 +126,24 @@ out.write("\nmean over 5 folds\n")
 out.write("  warm-start trunk (= Phase2)  AUROC %.4f  AUPRC %.4f\n" % (A0, P0))
 out.write("  after 600ep capsule training AUROC %.4f  AUPRC %.4f\n" % (A1, P1))
 out.write("  drift                        AUROC %+.4f  AUPRC %+.4f\n" % (A1 - A0, P1 - P0))
+
+# Persist FULL PRECISION.  Operating rule 4: a downstream comparison of two run
+# sets must subtract unrounded values, not the 4-decimal text above.
+_jp = os.environ.get("PROBE_JSON")
+if _jp:
+    json.dump({"trunk_set": TRUNK_SET,
+               "trunks": {"phase2_warm_start": P2_CKPT,
+                          "phase3_final": P3_CKPT},
+               "per_fold": [{"fold": r[0], "warm_start_auroc": r[1],
+                             "warm_start_auprc": r[2], "final_auroc": r[3],
+                             "final_auprc": r[4],
+                             "drift_auroc": r[3] - r[1],
+                             "drift_auprc": r[4] - r[2]} for r in rows],
+               "perfold_mean": {"warm_start_auroc": float(A0),
+                                "warm_start_auprc": float(P0),
+                                "final_auroc": float(A1),
+                                "final_auprc": float(P1),
+                                "drift_auroc": float(A1 - A0),
+                                "drift_auprc": float(P1 - P0)}},
+              open(_jp, "w"), indent=1, sort_keys=True)
+    out.write("  full-precision JSON: %s\n" % _jp)

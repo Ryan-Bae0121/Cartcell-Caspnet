@@ -219,6 +219,84 @@
    "rounding_bound": 0.0001
   }
  },
+ "linear_probe_drift": {
+  "compression/gpu600": {
+   "linear_dauprc": 0.02014168226174423,
+   "nonlinear_dauprc": -0.0319,
+   "opposite_signs": true
+  },
+  "compression/rep2": {
+   "linear_dauprc": 0.012194825792542552,
+   "nonlinear_dauprc": -0.0284,
+   "opposite_signs": true
+  },
+  "gpu600/auprc": {
+   "final_mean": 0.34809028887976756,
+   "folds_positive": 5,
+   "mean": 0.02014168226174423,
+   "per_fold": [
+    0.01575164112602273,
+    0.01784115837162331,
+    0.04506315547065787,
+    0.008518234947348824,
+    0.013534221393068424
+   ],
+   "warm_start_mean": 0.32794860661802333
+  },
+  "gpu600/auroc": {
+   "final_mean": 0.8659039283636455,
+   "folds_positive": 2,
+   "mean": 0.001262742518908122,
+   "per_fold": [
+    -0.001217716844155614,
+    0.004472213087800103,
+    0.01691397060683475,
+    -0.00395669440720392,
+    -0.009898059848734042
+   ],
+   "warm_start_mean": 0.8646411858447374
+  },
+  "rep2/auprc": {
+   "final_mean": 0.3433055161396851,
+   "folds_positive": 3,
+   "mean": 0.012194825792542552,
+   "per_fold": [
+    0.031046744610974453,
+    0.01292814076907689,
+    0.038164912527218875,
+    -0.0025203603257559215,
+    -0.01864530861880137
+   ],
+   "warm_start_mean": 0.3311106903471425
+  },
+  "rep2/auroc": {
+   "final_mean": 0.8651990994865049,
+   "folds_positive": 2,
+   "mean": -0.0027704449447296664,
+   "per_fold": [
+    0.0013310398907241394,
+    -0.0014307034629296167,
+    0.00261705410669566,
+    -0.0074570611893860494,
+    -0.00891255406875291
+   ],
+   "warm_start_mean": 0.8679695444312345
+  },
+  "trunk_draw_shift/auprc": {
+   "gpu600": 0.02014168226174423,
+   "rep2": 0.012194825792542552,
+   "shift": -0.00794685646920168,
+   "shift_over_orig": 0.3945478022109111,
+   "sign_flipped": false
+  },
+  "trunk_draw_shift/auroc": {
+   "gpu600": 0.001262742518908122,
+   "rep2": -0.0027704449447296664,
+   "shift": -0.0040331874636377885,
+   "shift_over_orig": 3.1939903846155717,
+   "sign_flipped": true
+  }
+ },
  "provenance": {
   "aggregates": {
    "gpu600": "C:\\Users\\rsrehab\\Desktop\\\uacf5\ubd80\\Cartcell-Caspnet\\codes\\custom_codes\\reports_gpu600_aggregate.json",

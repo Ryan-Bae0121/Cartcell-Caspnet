@@ -273,3 +273,40 @@ the "the two 5-seed ranges do not overlap" statement that justified ruling
 out a feature-scale confound holds WITHIN a trunk draw only. Across draws,
 rep2's unnormalized range [+0.0254, +0.0281] sits inside gpu600's LayerNorm
 range [+0.0257, +0.0344].
+
+## The linear probe's run set (2026-12-07)
+
+`probe_trunk_linear.py` now takes `TRUNK_SET` and `PROBE_JSON`, the same two
+knobs as `probe_trunk_samehead.py` and for the same reasons.
+
+`TRUNK_SET` moves BOTH ends of the drift together: the warm-start source
+(Phase2 fold k) and the trained Phase3 trunk. A drift measured from one run's
+warm-start to another run's final trunk would put two different training draws
+on the two ends of one difference, which is the error the same-head probe's
+comment already warns about.
+
+Why it mattered: the compression hypothesis compares a LINEAR probe (+0.0201)
+against a NONLINEAR same-head probe (-0.0319). After the 2026-12-07 same-head
+runs the nonlinear side had two trunk draws and the linear side had one. The
+linear probe is the cheapest measurement in section 5.12 -- frozen trunk,
+lbfgs, deterministic, byte-identical across runs -- so leaving it at n=1 while
+spending 2 GPU-hours on the MLP side was not a defensible split.
+
+Result: the hypothesis' direction survives (linear +0.0201 -> +0.0122, still
+positive; nonlinear -0.0319 -> -0.0284, still negative), but two things in the
+document had to be narrowed:
+
+- The linear drift's magnitude moved 39% of its original size.
+- "dAUPRC positive in 5/5 folds", which section 5.12 (1) cited as part of the
+  evidence that capsule training does not damage the shared representation,
+  is 3/5 in the second draw. The claim now rests on the per-fold MEAN being
+  positive in both draws, and fold-wise unanimity is no longer cited.
+- dAUROC flipped sign (+0.0013 -> -0.0028). Both values were only ever
+  described as "flat", so no direction claim was resting on it -- but the flip
+  is recorded rather than left out.
+
+`PROBE_JSON` must be an ABSOLUTE path: the script chdirs to custom_codes
+before writing, so a relative path lands somewhere else. The first run of
+2026-12-07 hit exactly that (FileNotFoundError after the probe had already
+finished), which is harmless only because the probe is deterministic and could
+simply be re-run.

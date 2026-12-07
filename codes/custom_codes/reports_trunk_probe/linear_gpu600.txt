@@ -1,0 +1,16 @@
+TRUNK_SET=gpu600
+  warm-start source: reports_phase2_gpu600/checkpoints/phase2_fold%d.pt
+  trained trunk:     reports_phase3_gpu600/checkpoints/phase3_fold%d.pt
+
+fold 0  warm-start trunk: AUROC 0.8615 AUPRC 0.3367  ->  after 600ep: AUROC 0.8603 AUPRC 0.3525   (dAUROC -0.0012 dAUPRC +0.0158)
+        probe dim 320 | warm-started tensors copied: 35
+fold 1  warm-start trunk: AUROC 0.8687 AUPRC 0.3326  ->  after 600ep: AUROC 0.8732 AUPRC 0.3504   (dAUROC +0.0045 dAUPRC +0.0178)
+fold 2  warm-start trunk: AUROC 0.8583 AUPRC 0.3268  ->  after 600ep: AUROC 0.8752 AUPRC 0.3719   (dAUROC +0.0169 dAUPRC +0.0451)
+fold 3  warm-start trunk: AUROC 0.8687 AUPRC 0.3107  ->  after 600ep: AUROC 0.8647 AUPRC 0.3192   (dAUROC -0.0040 dAUPRC +0.0085)
+fold 4  warm-start trunk: AUROC 0.8660 AUPRC 0.3329  ->  after 600ep: AUROC 0.8561 AUPRC 0.3465   (dAUROC -0.0099 dAUPRC +0.0135)
+
+mean over 5 folds
+  warm-start trunk (= Phase2)  AUROC 0.8646  AUPRC 0.3279
+  after 600ep capsule training AUROC 0.8659  AUPRC 0.3481
+  drift                        AUROC +0.0013  AUPRC +0.0201
+  full-precision JSON: C:/Users/rsrehab/Desktop/공부/Cartcell-Caspnet/codes/custom_codes/reports_trunk_probe/linear_gpu600.json

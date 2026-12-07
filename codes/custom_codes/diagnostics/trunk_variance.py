@@ -232,6 +232,64 @@ for k in ("trunk_share", "readout_loss", "head_retrain_gain",
     b = rec["decomposition"]["rep2"][k]
     print("    %-20s %+.4f -> %+.4f   trunk-draw shift %+.4f" % (k, a, b, b - a))
 
+print()
+print("=" * 72)
+print("(e) LINEAR probe drift on both trunk draws -- the other half of the")
+print("    compression hypothesis.  Deterministic (eval + lbfgs), full")
+print("    precision from PROBE_JSON.")
+print("=" * 72)
+lin = {}
+for s_ in SETS:
+    jp = os.path.join(SCRATCH, "linear_%s.json" % s_)
+    if not os.path.exists(jp):
+        print("  missing %s -- skipping (e)" % jp)
+        lin = None
+        break
+    lin[s_] = json.load(open(jp))
+if lin:
+    for s_ in SETS:
+        pf = lin[s_]["per_fold"]
+        m = lin[s_]["perfold_mean"]
+        for metric in ("auprc", "auroc"):
+            v = [r["drift_" + metric] for r in pf]
+            pos = sum(1 for x in v if x > 0)
+            rec.setdefault("linear_probe_drift", {})["%s/%s" % (s_, metric)] = {
+                "per_fold": v, "mean": m["drift_" + metric],
+                "folds_positive": pos,
+                "warm_start_mean": m["warm_start_" + metric],
+                "final_mean": m["final_" + metric]}
+            print("  %-7s drift %s  %s -> mean %+.4f   folds positive %d/5"
+                  % (s_, metric.upper(), " ".join("%+.4f" % x for x in v),
+                     m["drift_" + metric], pos))
+    for metric in ("auprc", "auroc"):
+        a = lin["gpu600"]["perfold_mean"]["drift_" + metric]
+        b = lin["rep2"]["perfold_mean"]["drift_" + metric]
+        rec["linear_probe_drift"]["trunk_draw_shift/" + metric] = {
+            "gpu600": a, "rep2": b, "shift": b - a,
+            "sign_flipped": (a > 0) != (b > 0),
+            "shift_over_orig": abs(b - a) / abs(a)}
+        print("    %s  %+.4f -> %+.4f   shift %+.4f (%.0f%% of the original)"
+              "   sign flipped: %s"
+              % (metric.upper(), a, b, b - a, 100 * abs(b - a) / abs(a),
+                 (a > 0) != (b > 0)))
+    print()
+    print("  COMPRESSION HYPOTHESIS -- both sides, both trunk draws.")
+    print("  Sign convention here: Phase3 trunk MINUS Phase2 trunk, dAUPRC.")
+    for s_ in SETS:
+        linv = lin[s_]["perfold_mean"]["drift_auprc"]
+        # the nonlinear side is the same-head gap with the sign turned round
+        nonlin = -probe[(s_, "none")]["gap_mean"]["auprc"]
+        rec["linear_probe_drift"]["compression/" + s_] = {
+            "linear_dauprc": linv, "nonlinear_dauprc": nonlin,
+            "opposite_signs": (linv > 0) != (nonlin > 0)}
+        print("    %-7s linear %+.4f   nonlinear (same MLP head) %+.4f"
+              "   opposite signs: %s"
+              % (s_, linv, nonlin, (linv > 0) != (nonlin > 0)))
+    print("  Both draws put the two probes on opposite sides, so the")
+    print("  hypothesis' DIRECTION survives the redraw.  n=2 bounds nothing")
+    print("  further, and the linear side moved %.0f%% of its original size."
+          % (100 * rec["linear_probe_drift"]["trunk_draw_shift/auprc"]["shift_over_orig"]))
+
 out = os.path.join(CC, "reports_trunk_variance.json")
 json.dump(rec, open(out, "w"), indent=1, sort_keys=True)
 print()
