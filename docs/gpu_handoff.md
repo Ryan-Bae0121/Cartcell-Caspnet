@@ -354,10 +354,28 @@ python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.y
 | peptide에 `X` | 2 | 1행은 길이로도 탈락, 실질 1행 |
 | **평가 가능** | **36** | |
 
-allele 이름 변환은 기계적입니다 — `DRB1_0101` → `DRB1*01:01`,
-`HLA-DQA10303-DQB10302` → `DQA1*03:03-DQB1*03:02`. 36행 전부 우리 pseudo CSV에
-있고, 우리 `blosum_encode`는 `X`를 **전부 0 열 + mask 0**으로 처리하므로(=padding과
-동일) 터지지 않습니다. 길이 25 초과 행은 0개라 잘림도 없습니다.
+**allele 이름 변환 규칙** (예시가 아니라 규칙입니다, 그 기계에서 그대로 재현하세요):
+
+| 저쪽 형식 | 처리 | 우리 형식 |
+|---|---|---|
+| `DRB{n}_{xx}{yy}` | `DRB{n}*{xx}:{yy}` | `DRB1_0101` → `DRB1*01:01` |
+| `HLA-{...}-{...}` | `HLA-` 떼고 `-`로 쪼갠 뒤 각 토막에 `([A-Z]+\d)(\d\d)(\d\d)` → `\1*\2:\3`, 다시 `-`로 결합 | `HLA-DQA10303-DQB10302` → `DQA1*03:03-DQB1*03:02` |
+| `H-2-*` | 대응 없음 (마우스) | — |
+
+36행 전부 우리 pseudo CSV에 있고, 우리 `blosum_encode`는 `X`를 **전부 0 열 + mask 0**으로
+처리하므로(=padding과 동일) 터지지 않습니다. 길이 25 초과 행은 0개라 잘림도 없습니다.
+
+**탈락한 15행의 PDB ID** — 그 기계에서 세어 36이 안 나오면 여기와 대조하세요:
+
+| 사유 | PDB ID |
+|---|---|
+| 마우스 | `1MUJ` `4P23` `1IAO` `2IAD` |
+| allele 없음 | `1JK8` `1S9V` `4OZG` |
+| 길이 < 13 | `2Q6W` `4H26` `2SEB` `4I5B` `4P4K` `3WEX` |
+| `X` 포함 | `2IPK` `1PYW` |
+
+사유가 겹치는 행이 있습니다(`1S9V`는 11 aa이자 allele 없음, `1IAO`는 12 aa이자 마우스,
+`1PYW`는 11 aa이자 `X`). 위 15개는 **중복 없는 합집합**이고 51 − 15 = 36입니다.
 
 #### 🚨 이 데이터셋은 allele 조건화를 검정할 수 없습니다
 
@@ -392,7 +410,9 @@ allele 이름 변환은 기계적입니다 — `DRB1_0101` → `DRB1*01:01`,
 per-allele 분해는 무의미하니 pooled만 보고하고 그 사실을 밝히세요.
 
 **노출(exposure)로 쪼개세요 — 공짜인데 정보가 많습니다.** 36행의 (allele, peptide)
-쌍 중 **15개가 우리 train split에, 2개가 test split에** 있습니다. core 라벨은
+쌍 중 **15개가 우리 train split에, 2개가 test split에** 있습니다 —
+train: `1J8H` `1FYT` `1SJH` `3PGD` `3PDO` `1AQD` `1KLG` `3C5J` `4OV5` `4IS6` `1T5X`
+`1BX2` `1HQR` `4MCY` `1FV1` / test: `1SJE` `4MDI` / 나머지 19행은 미노출. core 라벨은
 **양쪽 모델 누구도 학습하지 않습니다**(우리는 core 라벨이 아예 없고, 저쪽도 binding
 모드에서 학습을 안 합니다) — 즉 정답이 샌 건 아닙니다. 하지만 그 쌍의 *affinity*는
 학습했으므로, seen(15) vs unseen(21)에서 정확도가 크게 다르면 "affinity를 맞춘 것이
