@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "c:\Users\hyoju\OneDrive\Desktop\cartcell_project\cartcell-mhc2-predictor\codes\custom_codes\lomo.py", line 577, in <module>
+    main()
+    ~~~~^^
+  File "c:\Users\hyoju\OneDrive\Desktop\cartcell_project\cartcell-mhc2-predictor\codes\custom_codes\lomo.py", line 433, in main
+    dp = DataProvider(pool_path, _resolve(cfg["pseudo_csv"]))
+  File "c:\Users\hyoju\OneDrive\Desktop\cartcell_project\cartcell-mhc2-predictor\codes\custom_codes\data_provider.py", line 30, in __init__
+    raise KeyError(f"{len(missing)} alleles have no pseudo-sequence: {missing[:5]}...")
+KeyError: "17 alleles have no pseudo-sequence: ['DPB1*01:01', 'DPB1*02:01', 'DPB1*03:01', 'DPB1*04:01', 'DPB1*04:02']..."

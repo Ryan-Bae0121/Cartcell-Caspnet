@@ -28,17 +28,29 @@ nothing else), then follow the Quickstart below.
 
 ### 5-fold CV results (OOF)
 
-| Model | AUROC | AUPRC | Pearson r | MSE |
-|---|---|---|---|---|
-| Phase2 | 0.860 | 0.319 | 0.408 | 0.060 |
-| Phase3 | 0.826 | 0.257 | 0.517 | 0.052 |
-| Ensemble (alpha=0.5) | 0.862 | 0.328 | 0.507 | 0.053 |
+Real-pseudo-sequence regime: n = 25,628 OOF rows, 68 alleles.
 
-Phase3 trades a little classification AUROC for meaningfully better regression
-(Pearson r, MSE) than Phase2 -- the pattern the original project's briefing
-describes. Ensemble sits at a good balance point; the alpha sweep in
-`reports_ensemble/alpha_sweep_oof.csv` shows AUROC peaks near alpha=0.65 and
-Pearson r peaks near alpha=0.2.
+| Model | AUROC | AUPRC | Pearson r | MSE | source |
+|---|---|---|---|---|---|
+| Phase2 | 0.856 | 0.379 | 0.437 | 0.058 | `reports_phase2_final/` |
+| Phase3 | 0.785 | 0.285 | 0.572 | 0.048 | `reports_phase3_final/` |
+| Ensemble (alpha=0.5) | 0.849 | 0.379 | 0.556 | 0.050 | `reports_ensemble_real/` |
+
+Phase3 trades classification AUROC for better regression (Pearson r, MSE) than
+Phase2 -- the pattern the original project's briefing describes. The alpha sweep
+in `reports_ensemble_real/alpha_sweep_oof.csv` shows **AUROC peaks at alpha=1.00**
+(i.e. pure Phase2 -- the ensemble buys nothing on AUROC), while Pearson r peaks
+near alpha=0.15 and MSE is lowest near alpha=0.10, both Phase3-dominant. The
+reported alpha=0.5 is therefore a compromise that is optimal for no single
+metric.
+
+> Earlier revisions of this table, and the claim that AUROC peaks near
+> alpha=0.65, came from `reports_ensemble/` -- a **placeholder-era** run
+> (26,038 OOF / 6,510 test rows, 85 alleles, placeholder MHC pseudo-sequences).
+> Those numbers are invalid and were not merely superseded: they were computed
+> over a different row set, so no difference between them and the table above is
+> interpretable as a performance change. See
+> `codes/custom_codes/deprecated_placeholder_era/README.md`.
 
 ## Known limitation: placeholder pseudo-sequences
 

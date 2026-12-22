@@ -123,11 +123,33 @@ def set_seed(seed):
 
 def _build_pool():
     """train_data.txt + test_data.txt pooled into one file -- LOMO cuts across
-    the 80/20 CV split (that split was for 5-fold CV, not this protocol)."""
-    if not os.path.exists(POOL_PATH):
-        tr = pd.read_csv(os.path.join(DATASET_DIR, "train_data.txt"), sep="\t")
-        te = pd.read_csv(os.path.join(DATASET_DIR, "test_data.txt"), sep="\t")
-        pd.concat([tr, te], ignore_index=True).to_csv(POOL_PATH, sep="\t", index=False)
+    the 80/20 CV split (that split was for 5-fold CV, not this protocol).
+
+    The cache is VALIDATED against the current train/test files, not merely
+    checked for existence. A bare ``os.path.exists`` guard silently reused a
+    pool written 2026-10-18 -- before the real MHC-II pseudo-sequences landed
+    on 2026-10-25 -- which still held 85 alleles / 32,548 rows including the 17
+    alleles that have no real 34-mer. Every LOMO run then died in
+    ``DataProvider`` with ``KeyError: 17 alleles have no pseudo-sequence``, and
+    because the guard only looked for the file it never self-healed. Mismatch
+    in row count or allele set now regenerates.
+    """
+    tr = pd.read_csv(os.path.join(DATASET_DIR, "train_data.txt"), sep="\t")
+    te = pd.read_csv(os.path.join(DATASET_DIR, "test_data.txt"), sep="\t")
+    want = pd.concat([tr, te], ignore_index=True)
+    want_alleles = set(want["HLA"].unique())
+
+    if os.path.exists(POOL_PATH):
+        cached = pd.read_csv(POOL_PATH, sep="\t")
+        got_alleles = set(cached["HLA"].unique())
+        if len(cached) == len(want) and got_alleles == want_alleles:
+            return POOL_PATH
+        print(f"[lomo] stale pool at {POOL_PATH}: "
+              f"{len(cached)} rows / {len(got_alleles)} alleles on disk vs "
+              f"{len(want)} rows / {len(want_alleles)} alleles in "
+              f"train_data.txt + test_data.txt -- regenerating")
+
+    want.to_csv(POOL_PATH, sep="\t", index=False)
     return POOL_PATH
 
 
@@ -259,8 +281,8 @@ def _select_score(cfg, model, criterion, dp, va_idx, batch_size, n_outputs):
     """
     if cfg.get("early_stop_metric", "auprc") == "val_loss":
         return _eval_loss(model, criterion, dp, va_idx, batch_size, n_outputs), False
-    idx, prob, yhat = _predict(model, dp, va_idx, batch_size, n_outputs)
-    vm = pooled_metrics(pred_frame(dp, idx, prob, yhat))
+    prob, yhat = _predict(model, dp, va_idx, batch_size, n_outputs)
+    vm = pooled_metrics(pred_frame(dp, va_idx, prob, yhat))
     score, bigger_is_better, _ = selection_score(cfg, vm, float("inf"))
     return score, bigger_is_better
 
@@ -485,6 +507,13 @@ def main():
         perm = rng.permutation(other_idx)
         n_val = max(1, int(len(perm) * cfg["val_frac"]))
         va_idx, tr_idx = perm[:n_val], perm[n_val:]
+        # The whole point of LOMO: the early-stopping/threshold/alpha split must
+        # come from the OTHER alleles, never the held-out one. va_idx is drawn
+        # from ~mask so this holds by construction -- enforced, not inferred,
+        # so a future refactor cannot quietly reintroduce the val_df = test_df
+        # leak this protocol exists to avoid.
+        assert not (set(va_idx.tolist()) & set(test_idx.tolist())), (
+            f"{allele}: val/test overlap -- held-out rows leaked into selection")
 
         safe = _safe_name(allele)
         p2_ckpt = os.path.join(ckpt_dir, f"phase2_lomo_{safe}.pt")

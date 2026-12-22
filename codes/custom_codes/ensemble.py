@@ -40,9 +40,15 @@ def _resolve(p):
 
 def load_config():
     return {
-        "phase2_dir": os.environ.get("PHASE2_DIR", "reports_phase2_affinity_from_scratch"),
-        "phase3_dir": os.environ.get("PHASE3_DIR", "reports_phase3_capsnet"),
-        "out_dir": os.environ.get("OUT_DIR", "reports_ensemble"),
+        # Defaults MUST point at the real-pseudo-sequence regime
+        # (25,628 train / 6,407 test / 68 alleles). The previous defaults were
+        # reports_phase2_affinity_from_scratch / reports_phase3_capsnet, which
+        # are placeholder-era (26,038 / 6,510 / 85 alleles, SHA-256 placeholder
+        # MHC pseudo-sequences) and now live under deprecated_placeholder_era/.
+        # Running with no env vars must yield a reportable combination.
+        "phase2_dir": os.environ.get("PHASE2_DIR", "reports_phase2_final"),
+        "phase3_dir": os.environ.get("PHASE3_DIR", "reports_phase3_final"),
+        "out_dir": os.environ.get("OUT_DIR", "reports_ensemble_real"),
         "alpha": float(os.environ.get("ALPHA", DEFAULT_ALPHA)),
     }
 
