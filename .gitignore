@@ -37,3 +37,8 @@ codes/custom_codes/reports_probe_*/checkpoints/
 # they are in flight -- a half-written trace committed mid-run looks like a
 # finished result. Add a completed one deliberately if it becomes evidence.
 reports_*_rep*/
+
+# DeepMHCII comparison inputs: regenerable by deepmhcii_make_input.py from the
+# tracked train/test TSVs + mhc_ii_pseudo.csv, and the script verifies what it
+# wrote. Same reason lomo_pool.txt is ignored.
+codes/custom_codes/deepmhcii_input/

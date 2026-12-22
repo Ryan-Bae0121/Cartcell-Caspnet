@@ -273,7 +273,60 @@ r 최대 계열이라는 것을 명시해야 합니다.** 한 칸만 뽑아 쓰�
 회귀 출력을 임계값으로 자르는 수밖에 없고, 그 사실을 표 각주에 적어야 합니다.
 우리 Phase2의 분류 우위(6/6 칸)를 저쪽과 비교할 때 특히 중요합니다.
 
-### 5.4 공정 비교 조건
+### 5.4 입력 변환 — 스크립트가 있습니다
+
+`codes/custom_codes/deepmhcii_make_input.py` 가 우리 데이터를 저쪽 형식으로 바꾸고
+**쓴 결과를 저쪽 파서와 같은 규칙으로 재검증**합니다(필드 수, score 범위, allele
+커버리지, cv_id 행 수, fold 일치).
+
+```bash
+cd codes/custom_codes
+python -I deepmhcii_make_input.py          # deepmhcii_input/ 생성 + 자체 검증
+python -I deepmhcii_make_input.py --verify # 나중에 재확인만
+```
+
+출력(`deepmhcii_input/`, **gitignore** — 커밋된 입력에서 결정적으로 재생성됨):
+
+| 파일 | 내용 |
+|---|---|
+| `data.txt` | 25,628행 `peptide score mhc_name` |
+| `test_binary.txt` | 6,407행 |
+| `cv_id.txt` | 25,628행, fold 크기 `[5126, 5126, 5126, 5125, 5125]` |
+| `pseudosequence.cartcell.dat` | 68 allele `mhc_name mhc_seq` |
+| `data_cartcell.yaml` · `deepmhcii_cartcell.yaml` | 바로 쓰는 config |
+
+GPU 기계에서:
+
+```bash
+cp deepmhcii_input/{data.txt,test_binary.txt,cv_id.txt,pseudosequence.cartcell.dat} <DeepMHCII>/data/
+cp deepmhcii_input/{data_cartcell.yaml,deepmhcii_cartcell.yaml} <DeepMHCII>/configure/
+cd <DeepMHCII>
+python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.yaml --mode 5cv
+```
+
+검증된 사실:
+
+- **행 순서가 중요합니다.** `get_data`는 파일 순서로 읽고 cv_id도 파일 순서로 읽으므로,
+  스크립트는 `train_data.txt`와 **같은 순서**로 쓰고 정렬·셔플을 하지 않습니다.
+- **fold는 학습 코드와 같은 객체에서 뽑습니다** — `KFold(5, shuffle=True,
+  random_state=42).split(np.arange(n))` (`train_phase2.py:220`). `cv_id[i] = k`는
+  행 i가 fold k의 **validation**에 들어간다는 뜻이고, 이게 `main.py`의 5cv가 읽는 방식입니다.
+  즉 **DeepMHCII fold 2와 Phase2 fold 2가 같은 행을 뺍니다.**
+- **score는 bit-identical**로 확인했습니다(`np.array_equal`, max abs diff 0.0).
+  우리 `affinity`가 이미 `1 − log(IC50)/log(50000)`로 [0,1]이라 저쪽 sigmoid+MSE에 그대로 맞습니다.
+- **`peptide_len`을 21 → 25로 올렸습니다.** 저쪽 기본 21인데 우리 peptide가 25 aa까지
+  갑니다(train 157행 / test 44행이 21 초과). 두면 조용히 잘립니다. 나머지 하이퍼파라미터는
+  전부 저쪽 값 그대로 — **padding 폭은 데이터의 성질이지 방법이 아닙니다**(저쪽 binding
+  모드도 이미 40을 씁니다).
+- `len(peptide) < 9`인 행은 우리 데이터에 **0개**라, `get_data`가 아무것도 버리지 않아
+  cv_id 행 수 assert가 성립합니다. 비표준 잔기도 0개.
+
+> **`--mode binding` / `--mode seq2logo`는 이 config로 돌지 않습니다** — 일부러
+> `binding`·`seq2logo` 키를 뺐습니다. core 예측 비교에는 **라벨된 core가 있는
+> `binding.txt`** 가 필요한데 우리 데이터셋에는 그게 없습니다. core 비교를 하려면
+> 그 파일을 따로 만들어야 하고, 그게 §5.5의 전제입니다.
+
+### 5.5 공정 비교 조건
 
 - **우리 train/test split과 동일한 5-fold 인덱스**로 학습할 것. 우리 fold는
   `KFold(shuffle=True, random_state=42)`이므로, 그 fold 배정을 그대로 뽑아
