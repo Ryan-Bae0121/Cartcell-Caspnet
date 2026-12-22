@@ -363,6 +363,37 @@ IC50 임계값입니다.**
 - **두 임계값 모두 보고하는 게 가장 안전합니다** (8.71 nM = 우리 학습 기준,
   500 nM = 분야 관행 + 저쪽 기준).
 
+**스크립트가 준비돼 있습니다 — `threshold_sweep.py`.** 재학습 없이 저장된
+체크포인트로 forward pass만 합니다. 다만 **체크포인트가 그 기계에만 있어서
+거기서 돌려야 합니다**(여기서 돌리면 "no checkpoints at all"로 멈춥니다).
+
+```bash
+cd codes/custom_codes
+python -I threshold_sweep.py                        # 8.71 nM + 500 nM, 두 점수 다
+```
+
+```bash
+# 2차 복제 run set에도 같은 질문을 던질 때
+python -I threshold_sweep.py \
+  --out-dir phase2=reports_phase2_rep2 phase3=reports_phase3_rep2 \
+            norouting=reports_norouting_rep2 \
+  --out reports_threshold_rep2.json
+```
+
+출력: 모델 × 선택 규칙 × 임계값 × 점수 칸마다 AUROC·AUPRC, 그리고 사전 등록된 세 쌍의
+차이에 paired bootstrap CI·양측 p. 추정기와 부트스트랩 규약은 `aggregate_gpu600.py`를
+**가져다 쓰므로**(재구현 아님) 헤드라인 표와 같습니다 — 5-fold 앙상블, 1000회, 동일 행 짝.
+
+여기서 돌려 본 자기정합성 확인 — **8.71 nM 임계값이 저장된 `label`을 정확히
+재현합니다**(둘 다 test 325/6,407 = 5.07%). 500 nM은 2,297/6,407 = 35.85%.
+즉 진단이 맞습니다.
+
+> **`--score`가 `--nm`만큼 중요합니다.** `cls_prob`은 8.71 nM 라벨로 **학습된**
+> 분류 헤드이고, `reg_yhat`은 회귀 출력입니다. **DeepMHCII는 회귀 출력을 점수로 써서
+> AUC를 냅니다**(sigmoid+MSE). 따라서 비교 표의 like-for-like 칸은
+> **`--score reg_yhat --nm 500`** 이고, 나머지는 맥락입니다. 기본값이 둘 다인 이유는
+> 그 격차를 가정하지 말고 보라는 뜻입니다.
+
 > **부수 효과 — `project_status.md` §1.2에 정정을 넣었습니다.** 그 줄이
 > *"strong binder(≤500 nM) 비율 약 5%"*로 적혀 있었는데, 5.07%는 **8.71 nM** 비율입니다
 > (500 nM이면 35.93%). 보고된 AUROC·AUPRC 숫자 자체는 유효합니다 — 세 모델이 같은
