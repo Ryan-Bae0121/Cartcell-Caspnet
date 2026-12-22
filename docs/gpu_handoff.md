@@ -329,10 +329,124 @@ python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.y
 - `len(peptide) < 9`인 행은 우리 데이터에 **0개**라, `get_data`가 아무것도 버리지 않아
   cv_id 행 수 assert가 성립합니다. 비표준 잔기도 0개.
 
-> **`--mode binding` / `--mode seq2logo`는 이 config로 돌지 않습니다** — 일부러
-> `binding`·`seq2logo` 키를 뺐습니다. core 예측 비교에는 **라벨된 core가 있는
-> `binding.txt`** 가 필요한데 우리 데이터셋에는 그게 없습니다. core 비교를 하려면
-> 그 파일을 따로 만들어야 하고, 그게 §5.5의 전제입니다.
+> **`--mode binding`을 쓰려면 config에 `binding` 키를 더하세요.** 생성된 config에는
+> 일부러 빼뒀는데, **그 데이터는 저장소에 들어 있습니다**(`data/binding.txt`, 51행).
+> 우리가 만들 필요가 없습니다 — 설계는 §5.5.
+
+### 5.5 core 예측 비교 — 설계 (확정)
+
+**전제가 바뀌었습니다: `binding.txt`를 우리가 만들 필요가 없습니다.** DeepMHCII
+저장소가 `data/binding.txt`(3,972 B, **51행**, 18 allele)를 동봉합니다. PDB 구조에서
+온 라벨이고(1열이 `2FSE`, `1J8H` 같은 PDB ID), 형식은 공백 구분 5필드
+`PDB  allele  pseudoseq  peptide  core`이며 `get_binding_data`가
+`assert len(core) == 9`로 모든 행을 검사합니다.
+
+> 51행은 제가 직접 내려받은 게 아니라 fetch 결과를 옮겨 적은 것입니다. **그 기계에서
+> clone 한 뒤 실제 파일과 대조(diff)한 다음 쓰세요.** 아래 숫자는 그 전사본 기준입니다.
+
+#### 우리 모델로 평가 가능한 행: 51 중 **36**
+
+| 탈락 사유 | 행 수 | 비고 |
+|---|---|---|
+| 마우스 allele (`H-2-IAb`, `H-2-IAd`) | 4 | pseudo-seq 없음. 복구 불가 |
+| 우리 68 allele에 없음 | 3 | `DQA1*05:05-DQB1*02:01` 2, `DQA1*03:03-DQB1*03:02` 1 |
+| peptide 길이 < 13 (우리 학습 범위 밖) | 6 | 11–12 aa |
+| peptide에 `X` | 2 | 1행은 길이로도 탈락, 실질 1행 |
+| **평가 가능** | **36** | |
+
+allele 이름 변환은 기계적입니다 — `DRB1_0101` → `DRB1*01:01`,
+`HLA-DQA10303-DQB10302` → `DQA1*03:03-DQB1*03:02`. 36행 전부 우리 pseudo CSV에
+있고, 우리 `blosum_encode`는 `X`를 **전부 0 열 + mask 0**으로 처리하므로(=padding과
+동일) 터지지 않습니다. 길이 25 초과 행은 0개라 잘림도 없습니다.
+
+#### 🚨 이 데이터셋은 allele 조건화를 검정할 수 없습니다
+
+**전수 확인했습니다. core가 allele에 따라 달라지는 peptide가 51행 중 0개입니다.**
+두 개 이상의 allele과 함께 나오는 peptide가 3개 있는데(`PKYVKQNTLKLAT` 2개,
+`PVSKMRMATPLLMQA` 3개, `SAVRLRSSVPGVR` 3개), **셋 다 allele이 달라도 라벨 core가
+동일합니다.**
+
+이게 설계를 둘로 쪼갭니다. 이 사실을 모르고 §5.3의 "진짜 질문"을 `--mode binding`
+하나로 답하려 하면, **정답이 allele에 의존하지 않는 데이터로 allele 의존성을
+재려는** 셈이 됩니다. allele-blind 모델이 이 셋에서는 **어디서도 손해를 보지
+않습니다.**
+
+#### 작업 B-1 — `binding.txt` (외부 라벨, 36행): "core를 찾긴 하는가"
+
+비교 대상 4개: Phase2 / Phase3 / no-routing / DeepMHCII. 같은 36행.
+
+측정:
+
+| 지표 | 정의 |
+|---|---|
+| **exact match** | 예측 9-mer 문자열 == 라벨 9-mer (DeepMHCII가 하는 것) |
+| **offset error** | \|예측 시작 위치 − 라벨 시작 위치\|. 근소한 빗나감이 보임 |
+| **chance A / B** | `core_baseline.py`의 열거 기준 그대로. 36행에서는 더더욱 필수 |
+
+통계는 **McNemar(paired)** — 네 모델이 같은 36행을 보므로 독립 비율 두 개를 비교하면
+안 됩니다. n=36에서 paired는 unpaired보다 훨씬 셉니다.
+
+**검정력을 먼저 적어두세요.** n=36이면 비율의 95% CI가 대략 **±16 %p**입니다. 즉 이
+비교는 **큰 차이만** 잡습니다. "allele 조건화가 필수"라는 주장을 *기각*하는 데는
+쓸 수 있어도, 작은 우위를 *입증*하는 데는 못 씁니다. 36행 중 DRB1이 다수라
+per-allele 분해는 무의미하니 pooled만 보고하고 그 사실을 밝히세요.
+
+**노출(exposure)로 쪼개세요 — 공짜인데 정보가 많습니다.** 36행의 (allele, peptide)
+쌍 중 **15개가 우리 train split에, 2개가 test split에** 있습니다. core 라벨은
+**양쪽 모델 누구도 학습하지 않습니다**(우리는 core 라벨이 아예 없고, 저쪽도 binding
+모드에서 학습을 안 합니다) — 즉 정답이 샌 건 아닙니다. 하지만 그 쌍의 *affinity*는
+학습했으므로, seen(15) vs unseen(21)에서 정확도가 크게 다르면 "affinity를 맞춘 것이
+core 위치를 간접적으로 날카롭게 한다"는 얘기가 됩니다. **DeepMHCII도 우리 split으로
+학습하니 노출이 동일**해서, 이 쪼개기가 양쪽에 똑같이 적용됩니다.
+
+#### 작업 B-2 — allele swap (라벨 불필요): "allele 조건화가 실제로 쓰이는가"
+
+B-1이 못 하는 질문이 여기 있고, 이게 논문에서 새로운 쪽입니다.
+
+같은 peptide를 **여러 allele과 짝지어 core 예측이 움직이는지** 봅니다.
+
+- **우리 쪽은 측정이 아니라 증명입니다.** `CoreRegister`가 `mhc_vec`을 core 선택
+  **이후에** 융합하므로 `pos_prob`는 **설계상 allele에 의존할 수 없습니다**
+  (`ablate_pseudo.py` 주석). 이동률 **정확히 0%**이고, 이건 실험이 아니라 구조적 사실로
+  적어야 합니다 — 재서 0이 나왔다고 쓰면 안 됩니다.
+- **DeepMHCII 쪽이 실제 측정 대상입니다.** `IConv`가 MHC 임베딩에서 **표본마다 커널을
+  생성**하므로 core 선택이 allele에 의존할 수 **있습니다**. 문제는 *할 수 있다*와
+  *한다*가 다르다는 것 — 이 프로젝트는 이미 dynamic routing에서 같은 걸 겪었습니다
+  (coupling의 88~91%가 입력 무관 고정 패턴, 제거해도 p=0.373).
+- **그래서 이 실험의 값어치는 결과가 어느 쪽이든 있습니다.** 이동률이 크면 "allele
+  조건화가 실제로 작동하고, 우리 구조가 못 하는 일을 한다"는 저쪽의 우위입니다.
+  **0에 가까우면, 저쪽의 interaction layer도 실질적으로 allele-blind**라는 뜻이고,
+  이건 §6 routing null과 같은 형태의 음성 결과로 쓸 수 있습니다.
+- 라벨이 필요 없으므로 **36행이 아니라 우리 test 6,407행 전체**에서 돌릴 수 있습니다.
+  검정력 문제가 사라집니다.
+
+교란 축은 `ablate_pseudo.py`에 이미 있는 것을 그대로 씁니다(zero / permute / swap /
+unseen). 저쪽에 대응물을 쓰면 됩니다 — pseudo-sequence만 바꿔 넣고 예측 core를 받는
+inference 스크립트입니다.
+
+> **B-2가 B-1보다 중요합니다.** B-1은 n=36에 DRB1 편중이고 정답이 allele에 의존하지
+> 않아, 잘해야 "둘 다 core를 찾는다"까지입니다. B-2는 우리 질문에 직접 답하고,
+> 표본이 177배 크며, 라벨이 필요 없습니다. **순서를 B-2 먼저로 잡아도 됩니다.**
+
+#### 돌리는 법
+
+`--mode binding`은 학습을 하지 않고 train 모드 체크포인트를 재사용하므로, 5cv와
+별개로 **`--mode train`을 한 번 돌려야** 합니다(20 모델, 13–32분). 그리고 생성된
+config에는 `binding` 키를 빼뒀으니 더해야 합니다:
+
+```yaml
+# configure/data_cartcell.yaml 에 추가
+binding: data/binding.txt
+```
+
+```bash
+python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.yaml --mode train
+python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.yaml --mode binding
+```
+
+> **`binding` 블록의 `peptide_len`은 저쪽이 40을 씁니다**(padding 블록의 25와 별개).
+> 건드리지 마세요 — 이 51행에는 19 aa짜리(`3PDO`)와 23 aa짜리(`1YMM`)가 있어서
+> 25로 낮추면 잘립니다.
 
 ### 5.6 🚨 양성 클래스 정의가 다릅니다 — 분류 비교의 전제
 
