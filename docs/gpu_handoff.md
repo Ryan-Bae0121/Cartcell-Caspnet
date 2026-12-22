@@ -211,6 +211,23 @@ DeepMHCII는 코드 공개 + 로컬 실행 가능 + **binding core 예측이 내
 있고 README가 어떤 체크포인트도 링크하지 않아, 우리 split으로 직접 학습해야 합니다(§5.1).
 라이선스는 비상업적 사용 무료, 상업적 사용은 저자 문의.
 
+### 5.0 환경 — 이 저장소에 없는 유일한 것
+
+`deepmhcii_make_input.py`와 `threshold_sweep.py`는 커밋돼 있지만, **DeepMHCII 저장소
+자체와 그 실행 환경은 여기 없습니다.** 그 기계에서 한 번 해야 합니다.
+
+```bash
+git clone https://github.com/yourh/DeepMHCII.git
+cd DeepMHCII && cat requirements.txt     # 먼저 읽고 버전을 확인하세요
+```
+
+- **우리 환경과 분리하세요.** 저쪽은 2022년 코드(PyTorch 1.x 계열)이고 우리는 2.7+
+  입니다. 같은 env에 올리면 둘 중 하나가 깨집니다 — conda env나 venv를 따로 파세요.
+- **`.cuda()`가 하드코딩**이라 CPU로는 안 돕니다(§5.1). 반드시 GPU 있는 쪽에서.
+- `data/binding.txt`, `data/pseudosequence.2016.all.X.dat` 등 **저쪽 데이터는 clone에
+  딸려 옵니다.** 우리가 덮어쓸 건 `data.txt` / `test_binary.txt` / `cv_id.txt` /
+  pseudo 파일 4개뿐이고, `binding.txt`는 **저쪽 것을 그대로 씁니다**(§5.5).
+
 ### 5.1 실제 사양 (저장소 소스 확인, 2026-12-22)
 
 `configure/deepmhcii.yaml` · `main.py` · `deepmhcii/{networks,models,data_utils}.py`를
