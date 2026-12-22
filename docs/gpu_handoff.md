@@ -314,10 +314,18 @@ python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.y
   즉 **DeepMHCII fold 2와 Phase2 fold 2가 같은 행을 뺍니다.**
 - **score는 bit-identical**로 확인했습니다(`np.array_equal`, max abs diff 0.0).
   우리 `affinity`가 이미 `1 − log(IC50)/log(50000)`로 [0,1]이라 저쪽 sigmoid+MSE에 그대로 맞습니다.
-- **`peptide_len`을 21 → 25로 올렸습니다.** 저쪽 기본 21인데 우리 peptide가 25 aa까지
-  갑니다(train 157행 / test 44행이 21 초과). 두면 조용히 잘립니다. 나머지 하이퍼파라미터는
-  전부 저쪽 값 그대로 — **padding 폭은 데이터의 성질이지 방법이 아닙니다**(저쪽 binding
-  모드도 이미 40을 씁니다).
+- **`peptide_len`을 21 → 25로 올렸고, 25가 안전한 것을 소스로 확인했습니다.**
+  `datasets.py`가 `[:peptide_len]`로 **C-말단부터 조용히 자릅니다**(assert도 경고도
+  없음) — 21로 두면 train 157행 / test 44행이 잘립니다. 우리 최대 길이가 정확히
+  25이므로 25에서는 **0행이 잘립니다**(확인함).
+  네 분기 전부 `off + cs = 15`(3+9, 2+11, 1+13, 0+15)라 conv 출력 폭이
+  **L − 8로 동일**하고(21→13, 25→17), 마스크도 `masks[:, None, -conv_out.shape[2]:]`라
+  어떤 L ≥ 9에서도 맞습니다. `IConv`는 `(out_channels, kernel_size, mhc_len)`로만
+  크기가 정해져 **peptide 길이와 무관**합니다. 즉 코드 변경 없이 돕니다.
+  나머지 하이퍼파라미터는 전부 저쪽 값 그대로 — **padding 폭은 데이터의 성질이지
+  방법이 아닙니다**(저쪽 binding 모드도 이미 40을 씁니다).
+- **모델 크기 확정: 354,465 파라미터** (IConv 187,648 + 나머지 166,817).
+  우리 Phase2 235,492 / Phase3 269,235과 같은 자릿수입니다.
 - `len(peptide) < 9`인 행은 우리 데이터에 **0개**라, `get_data`가 아무것도 버리지 않아
   cv_id 행 수 assert가 성립합니다. 비표준 잔기도 0개.
 
@@ -326,7 +334,42 @@ python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.y
 > `binding.txt`** 가 필요한데 우리 데이터셋에는 그게 없습니다. core 비교를 하려면
 > 그 파일을 따로 만들어야 하고, 그게 §5.5의 전제입니다.
 
-### 5.5 공정 비교 조건
+### 5.6 🚨 양성 클래스 정의가 다릅니다 — 분류 비교의 전제
+
+입력 변환을 검증하다 발견했습니다. **우리 `label`과 DeepMHCII의 `CUTOFF`은 서로 다른
+IC50 임계값입니다.**
+
+| | 임계값 | affinity | train 양성 비율 |
+|---|---|---|---|
+| **우리 `label`** | **8.71 nM** (`config/data.json`의 `affinity_threshold: 0.8`) | 0.8 | **5.07%** |
+| **DeepMHCII `CUTOFF`** | **500 nM** (`1 − log(500)/log(50000)`) | 0.4257 | **35.93%** |
+
+저쪽 `evaluation.py`의 `get_auc`는 `roc_auc_score(targets >= CUTOFF, scores)` —
+**정답을 500 nM에서 이진화**합니다. 우리 AUROC·AUPRC는 8.71 nM 라벨 기준입니다.
+**그대로 맞대면 양성 비율이 7배 다른 두 지표를 비교하게 됩니다.** AUPRC는 양성
+비율에 직접 의존하므로 특히 무의미해집니다(기준선이 0.05 대 0.36).
+
+처리 방법 — **회귀 쪽은 영향이 없고 분류 쪽만 손봐야 합니다:**
+
+- **Pearson r / MSE는 그대로 비교 가능합니다.** 양쪽 다 연속 `affinity`를 예측하고
+  스케일이 같습니다(`1 − log(IC50)/log(50000)`, 실측 bit-identical).
+- **분류는 같은 임계값에서 다시 계산해야 합니다.** 우리 예측은 이미 저장돼 있으므로
+  **재학습 없이** test 예측의 AUROC·AUPRC를 500 nM 정답으로 다시 재면 됩니다.
+  단 우리 `cls_prob` 헤드는 **8.71 nM 라벨로 학습된** 분류기이므로, 500 nM 정답에
+  대고 재는 것은 "다른 임계값으로 학습된 분류기의 랭킹 성능"입니다. 그 사실을
+  각주로 밝히거나, `reg_yhat`을 점수로 써서 양쪽 모두 "회귀 출력의 랭킹"으로
+  통일하는 쪽이 더 깨끗합니다 — **저쪽이 정확히 그렇게 합니다**(sigmoid+MSE 출력을
+  점수로 써서 AUC를 냄).
+- **두 임계값 모두 보고하는 게 가장 안전합니다** (8.71 nM = 우리 학습 기준,
+  500 nM = 분야 관행 + 저쪽 기준).
+
+> **부수 효과 — `project_status.md` §1.2에 정정을 넣었습니다.** 그 줄이
+> *"strong binder(≤500 nM) 비율 약 5%"*로 적혀 있었는데, 5.07%는 **8.71 nM** 비율입니다
+> (500 nM이면 35.93%). 보고된 AUROC·AUPRC 숫자 자체는 유효합니다 — 세 모델이 같은
+> 라벨을 쓰니까요. 틀린 것은 **서술**이고, 분야 관행(IEDB·NetMHCIIpan·DeepMHCII가
+> 전부 500 nM)과 다른 기준으로 분류 성능을 보고해 왔다는 사실을 밝혀야 합니다.
+
+### 5.7 공정 비교 조건
 
 - **우리 train/test split과 동일한 5-fold 인덱스**로 학습할 것. 우리 fold는
   `KFold(shuffle=True, random_state=42)`이므로, 그 fold 배정을 그대로 뽑아

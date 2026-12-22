@@ -185,8 +185,33 @@ affinity = 1 - log(IC50) / log(50000)
 ### 1.2 데이터
 - `custom_dataset/Anthem_dataset/` — train 25,628 / test 6,407 쌍
 - 68 MHC-II allele (register-shift 실험 기준), HLA-DR/DP/DQ
-- strong binder(≤500 nM) 비율 약 5% → `pos_weight ≈ 18.5`로 weighted BCE
+- ~~strong binder(≤500 nM) 비율 약 5% → `pos_weight ≈ 18.5`로 weighted BCE~~
 - 500 nM 임계값은 affinity 척도로 **0.4256**, 50 nM은 **0.6384**
+
+> **[정정] 2026-12-22 — 위 첫 줄의 양성 클래스 정의가 틀렸습니다.**
+> `label`은 500 nM 기준이 아닙니다. `config/data.json`의
+> `affinity_threshold`가 **0.8**이고(`data_pipeline.py:80`), affinity 0.8은
+> IC50 **8.71 nM**입니다(`50000^(1−0.8)`). 실측 비율:
+>
+> | 임계값 | affinity | 양성 비율 (train) |
+> |---|---|---|
+> | 500 nM | 0.4256 | **35.93%** |
+> | 50 nM | 0.6384 | 14.88% |
+> | **8.71 nM (실제 `label`)** | **0.8** | **5.07%** |
+>
+> 즉 5.07%와 `pos_weight ≈ 18.5`(= 0.9493/0.0507)는 맞는 숫자이지만, 그것이
+> 대응하는 임계값은 **8.71 nM**이지 500 nM이 아닙니다. 500 nM이었다면 양성이
+> 35.9%여서 `pos_weight`는 1.8이 됐을 것입니다.
+>
+> **영향 범위.** 보고된 AUROC·AUPRC는 전부 이 8.71 nM 라벨 기준이고, 숫자 자체는
+> 유효합니다(세 모델이 같은 라벨을 씁니다). 달라지는 것은 **서술**입니다 —
+> "strong binder"를 500 nM로 적은 모든 문장이 틀렸고, 분야 관행(IEDB·NetMHCIIpan·
+> DeepMHCII가 전부 500 nM)과 **다른 기준으로 분류 성능을 보고하고 있다**는 사실을
+> 명시해야 합니다. 특히 **DeepMHCII 비교에서 바로 깨집니다**: 저쪽
+> `evaluation.py`의 `CUTOFF = 1 − log(500)/log(50000) ≈ 0.4257`이고
+> `get_auc`가 `targets >= CUTOFF`로 정답을 이진화하므로, 저쪽 AUC는 **500 nM**
+> 기준입니다. 우리 AUROC와 그대로 맞대면 양성 비율이 7배 다른 두 지표를 비교하게
+> 됩니다. 자세한 처리는 `gpu_handoff.md` §5.6.
 
 ### 1.3 모델 두 개
 | | 구조 |
