@@ -32,3 +32,8 @@ desktop.ini
 # finishes; the checkpoints and the tee'd stdout are not worth versioning.
 codes/custom_codes/probe_logs/
 codes/custom_codes/reports_probe_*/checkpoints/
+
+# Replicate runs for the training-variance measurement (5.14). Ignored while
+# they are in flight -- a half-written trace committed mid-run looks like a
+# finished result. Add a completed one deliberately if it becomes evidence.
+reports_*_rep*/
