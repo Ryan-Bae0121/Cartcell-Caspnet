@@ -107,10 +107,15 @@ def main():
     ap.add_argument("--binding", required=True,
                     help="path to the clone's data/binding.txt")
     ap.add_argument("--json", help="write the full breakdown here")
+    ap.add_argument("--emit",
+                    help="write the evaluable rows here, respelled for our "
+                         "pseudo-sequence file, as --mode binding's input")
     args = ap.parse_args()
 
     df = read_binding(args.binding)
-    ours = set(pd.read_csv(PSEUDO_CSV)["allele_key"])
+    pseudo = pd.read_csv(PSEUDO_CSV)
+    ours = set(pseudo["allele_key"])
+    our_seq = dict(zip(pseudo["allele_key"], pseudo["pseudo_sequence"]))
 
     df["our_allele"] = df["mhc"].map(convert_allele)
     df["len"] = df["peptide"].str.len()
@@ -192,6 +197,21 @@ def main():
     bad = {k: v for k, v in checks.items() if v[0] != v[1]}
     for k, (got, exp) in checks.items():
         print(f"  {'ok  ' if got == exp else 'DIFF'} {k:24s} got {got}, handoff says {exp}")
+
+    # --mode binding reads its own file, and reads it strictly: get_binding_data
+    # looks every row's allele up in mhc_seq (KeyError on a name we do not
+    # carry, which is every DeepMHCII spelling), so the file it is handed has to
+    # be respelled and cut to the rows we can evaluate. Column 3 is parsed and
+    # then discarded -- the sequence actually used comes from mhc_seq -- but it
+    # must be there, so our own pseudo-sequence goes in it to keep the file
+    # self-consistent rather than carrying theirs under our allele name.
+    if args.emit:
+        with open(args.emit, "w", encoding="utf-8", newline="\n") as fh:
+            for _, r in ev.iterrows():
+                fh.write(f"{r['pdb']} {r['our_allele']} {our_seq[r['our_allele']]} "
+                         f"{r['peptide']} {r['core']}\n")
+        print(f"\nwrote {args.emit}: {len(ev)} rows, "
+              f"{ev['our_allele'].nunique()} alleles")
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:

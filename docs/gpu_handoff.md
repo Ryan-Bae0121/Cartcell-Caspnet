@@ -201,7 +201,20 @@ TRACE=1 EPOCHS=1200 OUT_DIR=reports_phase2_p1200 \
 cd codes/custom_codes
 python night_runner.py --job p1200 --plan    # 큐 + 어느 밤에 뭐가 도는지, 실행 안 함
 python night_runner.py --job p1200           # 여러 밤에 걸쳐 수행
+python night_runner.py --job deepmhcii       # §5.0a 4–6단계 (6.2 h, 한 밤)
 ```
+
+- **`--not-before HH:MM`**은 창이 열린 뒤에도 그 시각까지 **시작을 미룹니다.** 창은
+  *허용* 시각이고 이건 소유자가 원하는 *시작* 시각이라, 저녁에 기계를 직접 쓸 때
+  씁니다. 첫 단위에만 걸리고, 큐가 움직이기 시작하면 이후는 창만 봅니다. 창을
+  **넓히지는 못합니다** — 가드 둘은 그대로입니다.
+- **`--job deepmhcii`**는 clone 바깥의 `.venv39`(python 3.9.25 / torch 1.10.2)로
+  clone에서 `main.py`를 돌립니다. 단위는 fold가 아니라 **단계**이고, 완료 판정은
+  산출물이 아니라 러너가 rc 0에서 쓰는 **stamp 파일**입니다
+  (`logs/stamps/deepmhcii_<stage>.done`) — `output_res`가 20개 앙상블 중 **첫** 번째
+  뒤부터 결과 파일을 쓰기 때문에, 산출물만 봐서는 "완료"와 "중단"이 구분되지
+  않습니다. 큐를 만들기 전에 인터프리터·config·입력 7개의 존재를 먼저 확인하므로,
+  빠진 게 있으면 창이 열릴 때가 아니라 **즉시** 실패합니다.
 
 - **단위 = fold 1개** (1200 epoch 기준 약 2시간). `ONLY_FOLDS`와
   `resume_utils.fold_is_done`이 이미 있어서 가능한 것이고, **epoch 단위 resume은
@@ -262,13 +275,49 @@ DeepMHCII는 코드 공개 + 로컬 실행 가능 + **binding core 예측이 내
 | 1b | `threshold_sweep.py` | 5–15 분 | 미실행. 여기서 처음 실제로 돌아갑니다 |
 | 2 | §5.0 clone + env | 30 분 | ✅ **완료** — torch 1.10.2가 4090에서 돕니다 (§5.0) |
 | 3 | `binding.txt` 51행을 **실제 파일과 diff** | 수 분 | ✅ **완료** — `deepmhcii_binding_check.py`, 6개 항목 전부 일치 |
-| 4 | `--mode 5cv` | **4.9 h** | 100 모델, 20 epoch × bs 128 (실측 57.1 ms/step) |
-| 5 | `--mode train` | **1.2 h** | 6번이 이 체크포인트를 재사용. **헤드라인은 이쪽** — 아래 주석 |
-| 6 | `--mode binding` (B-1) | 수 분 | 36행, McNemar |
+| 4 | `--mode` 생략 (train + eval) | **1.2 h** | **헤드라인은 이쪽** — 아래 주석. 6번이 이 체크포인트를 재사용 |
+| 5 | `--mode binding` (B-1) | 수 분 | 36행, McNemar |
+| 6 | `--mode 5cv` | **4.9 h** | 100 모델, 20 epoch × bs 128 (실측 57.1 ms/step). 보조 |
 | 7 | B-2 allele swap | 스크립트 작성 후 | clone이 생겼으니 이제 쓸 수 있습니다 |
 | 8 | **그 다음** 1200 런 (§4.1) | 19.7 h = **2박** | §4.3(c-2) 야간 창 |
 
 4–6번 합계 **약 6.2 h**라 야간 창(14 h) 하나에 여유 있게 들어갑니다.
+
+> **순서가 5cv 먼저에서 뒤집혔습니다 (2026-12-23).** 의존성과 위험 둘 다 그 방향을
+> 가리킵니다.
+>
+> - `--mode binding`은 `models/DeepMHCII-cartcell-<id>.pt`로 점수를 냅니다. 그 파일을
+>   쓰는 건 train 패스뿐이고, 5cv가 쓰는 `-<id>-CV<k>.pt`로는 **대체되지 않습니다.**
+> - 헤드라인이 train+eval로 옮겨졌으니(아래), 밤이 잘려도 잃는 쪽이 보조인 5cv가
+>   됩니다.
+>
+> `--mode train`이 아니라 **`--mode`를 아예 생략**합니다. `main.py`의 `mode is None`
+> 분기가 20개 모델을 학습하고 **같은 패스에서 test를 평가**해
+> `results/DeepMHCII-cartcell.csv`를 씁니다. `--mode train`은 test를 아예 읽지 않아
+> 뒤에 `--mode eval`이 한 번 더 필요합니다.
+
+> **`-c/--continue`는 쓰지 않습니다.** `.pt`가 있으면 그 모델의 학습을 건너뛰는데,
+> `models.py`는 검증 PCC가 처음 개선되는 epoch에 이미 저장합니다. 창이 닫혀 중간에
+> 죽인 단계를 `-c`로 이어 붙이면 **절반만 학습된 앙상블 멤버를 조용히 채택**하게
+> 됩니다. 죽은 단계는 p1200의 죽은 fold와 같이 처음부터 다시 돕니다.
+
+> **`--mode binding`은 그냥 돌아가지 않습니다 (2026-12-23에 고쳤습니다).** 두 군데가
+> 막혀 있었습니다.
+>
+> - `model_cnf['padding'] = model_cnf['binding']` — 우리 모델 yaml에 `binding` 블록이
+>   없어 KeyError. 저쪽 값(40/3/34)을 그대로 넣었습니다.
+> - `get_binding_data`가 모든 행의 allele을 `mhc_name_seq`에서 찾습니다. `binding.txt`
+>   철자는 전부 `DRB1_0101` 꼴이라 우리 68개 어디에도 없어 **KeyError**. 그래서
+>   `deepmhcii_binding_check.py --emit`이 allele을 우리 철자로 바꾸고 평가 가능한
+>   **36행만** 남긴 `binding.cartcell.txt`를 씁니다 (12 allele). 라벨 core는 건드리지
+>   않습니다 — 바뀌는 건 allele 열과 어느 행이 남는지뿐입니다.
+
+> **생성 파일 이름에 전부 `.cartcell`이 붙습니다 (2026-12-23).** 예전 복사 지시는
+> 우리 `data.txt` / `test_binary.txt` / `cv_id.txt`를 clone의 `data/`에 넣으라고
+> 했는데, **clone에 정확히 그 이름의 파일들이 이미 있습니다** — 저자가 공개한
+> IEDB2016 벤치마크입니다. 그대로 복사하면 기준선을 말없이 덮어쓰고, 저장소는
+> 멀쩡해 보이는데 이후 모든 숫자의 출처가 사라집니다. 이름을 읽는 곳은 yaml뿐이라
+> 비용은 없습니다. `git status`로 clone에 추가만 있고 수정이 없는지 확인했습니다.
 
 > **5번 질문의 답 — 소스에서 확정했습니다 (더 이상 "판정 불가"가 아닙니다).**
 > `main.py`의 `train()`은 `valid_data`가 없으면
