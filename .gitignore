@@ -38,6 +38,10 @@ codes/custom_codes/reports_probe_*/checkpoints/
 # finished result. Add a completed one deliberately if it becomes evidence.
 reports_*_rep*/
 
+# night_runner.py --job smoke: 2 epochs into a throwaway dir to prove the env
+# plumbing before a multi-night run. Nothing cites it.
+codes/custom_codes/reports_smoke_night/
+
 # DeepMHCII comparison inputs: regenerable by deepmhcii_make_input.py from the
 # tracked train/test TSVs + mhc_ii_pseudo.csv, and the script verifies what it
 # wrote. Same reason lomo_pool.txt is ignored.

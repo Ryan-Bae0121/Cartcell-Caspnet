@@ -54,9 +54,16 @@ git status -sb
 
 | 모델 | CPU s/epoch | **GPU s/epoch** | 배속 |
 |---|---|---|---|
-| Phase2 | ~49 | **4.0** (trace 전수 평균 3.87) | 12.3× |
-| Phase3 | ~64 | **6.9** (복제 실측 5.7–5.76) | 9.3× |
-| no-routing | ~50 | **5.75** (복제 실측 6.3–6.36) | 8.7× |
+| Phase2 | ~49 | **3.86** (trace 전수 평균, gpu600 3.87 / rep2 3.85) | 12.7× |
+| Phase3 | ~64 | **5.89** (rep2 trace 전수 평균) | 10.9× |
+| no-routing | ~50 | **5.94** (rep2, **fold4 제외**) | 8.4× |
+
+> **no-routing을 6.36에서 5.94로 정정했습니다 (2026-12-23).** rep2 norouting의 전체
+> 평균은 6.51인데, fold별로 쪼개면 **fold4 혼자 8.82**이고 거기서 600 epoch 중
+> **375개(62.5%)가 8초를 넘습니다** — fold0–3은 5.80–6.03이고 8초 초과가 **0개**입니다.
+> 즉 6.36/6.51은 모델 비용이 아니라 §4.3(c)가 적은 **GPU 경합 한 폴드**를 평균에 넣은
+> 값입니다. Phase3도 fold4에 같은 현상이 있지만 4.2%로 경미해 5.89가 그대로 유효합니다.
+> **비용 추정에는 5.94를, 경합 재발 리스크에는 폴드당 +1시간(2.88 s × 1200)을 쓰세요.**
 
 **GPU utilization은 median 34%입니다**(30회 샘플, min 30 / max 44). 병목은 4090이
 아니라 `batch_size = 32`입니다 — 데이터셋 전체가 89.6 MB라 1.3초면 GPU에 올라가고,
@@ -111,7 +118,7 @@ GPU 상주 인덱싱 + bs=256이면 9.2배, bs=1024면 37배 빨라집니다.
 | epochs | **1200** | — |
 | **warm-start 출처** | **원본 `reports_phase2_gpu600/checkpoints/phase2_fold{k}.pt` 고정** | 이 런이 답하는 건 r 최대의 **수렴성**. warm-start를 바꾸면 새 draw 교란이 들어갑니다 |
 | 판정 임계값 | **1080** (= 1200의 90%, 540/600과 같은 비율) | 5 fold 전부 < 1080이면 "600이 부족했던 것", **1 fold라도 ≥ 1080이면 r 최대는 수렴 기준으로 사용 불가 확정** |
-| 비용 | phase3 1200×5×5.76 s ≈ 9.6 h + no-routing 1200×5×6.36 s ≈ 10.6 h = **20.2 h** | trace 전수 평균 |
+| 비용 | phase3 1200×5×5.89 s ≈ 9.8 h + no-routing 1200×5×5.94 s ≈ 9.9 h = **19.7 h** | trace 전수 평균(§2 정정 반영). 야간 창으로 쪼개면 **2박** — (c-2) |
 
 ```bash
 cd codes/custom_codes
@@ -182,6 +189,33 @@ TRACE=1 EPOCHS=1200 OUT_DIR=reports_phase2_p1200 \
 ```bash
 ( while true; do date >> logs/p1200_nvidia.txt; nvidia-smi >> logs/p1200_nvidia.txt; sleep 600; done ) &
 ```
+
+**(c-2) 🕑 이 기계는 업무 시간에 GPU를 쓰면 안 됩니다 (2026-12-23 추가).**
+소유자의 근무 시간이 **평일 08:00–17:00**이고 같은 4090을 업무에 씁니다. 따라서 런은
+**평일 17:30 → 07:30과 주말 전체**로 제한됩니다(양옆 30분은 쿠션).
+
+**`run_gpu600.sh`를 그냥 실행하지 마세요** — 13시간짜리라 업무 시간을 덮습니다.
+대신 `night_runner.py`가 큐를 **fold 단위로** 쪼개 창 안에서만 돌립니다.
+
+```bash
+cd codes/custom_codes
+python night_runner.py --job p1200 --plan    # 큐 + 어느 밤에 뭐가 도는지, 실행 안 함
+python night_runner.py --job p1200           # 여러 밤에 걸쳐 수행
+```
+
+- **단위 = fold 1개** (1200 epoch 기준 약 2시간). `ONLY_FOLDS`와
+  `resume_utils.fold_is_done`이 이미 있어서 가능한 것이고, **epoch 단위 resume은
+  없습니다** — 이 러너도 만들지 않습니다.
+- **가드 둘.** (1) 남은 창보다 예산이 크면 **시작하지 않습니다.** (2) 창이 닫힐 때
+  살아 있으면 **프로세스 트리째 죽입니다.** (2)의 손실은 최대 1 fold이고, 죽은 fold는
+  `fold_is_done`이 요구하는 OOF/test/report 3종이 없으므로 깨끗하게 "미완료"로 남아
+  다음 밤에 다시 돕니다. 남은 체크포인트는 재실행이 덮어씁니다.
+- **arm마다 pooled 패스로 끝납니다.** `ONLY_FOLDS`가 설정된 동안 `train_phase3.py`는
+  pooled summary를 일부러 건너뛰므로(미실행 fold를 평균에 넣으면 조용히 축소됨),
+  5 fold가 다 찬 뒤 `ONLY_FOLDS` 없이 한 번 더 돌려야 summary가 나옵니다. 학습 없음, 수 분.
+- **긴 런 전에 `--job smoke`를 한 번.** 2 epoch을 버리는 디렉터리에 돌려
+  `epochs`·`selected_on`·warm-start 경로를 첫 줄에서 확인합니다 — (b)의 10시간 사고가
+  정확히 이 확인을 안 해서 났습니다.
 
 **(d) Windows Modern Standby.** 프로세스가 죽지 않고 **그냥 느려집니다**
 (실제 피해: 11시간 20분에 2 epoch). Kernel-Power event 506/507로 확인.
