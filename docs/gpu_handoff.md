@@ -256,26 +256,82 @@ DeepMHCII는 코드 공개 + 로컬 실행 가능 + **binding core 예측이 내
 > 10.55 s로 계단처럼 꺾인 기록이 있어서(§5.14 부근), 겹쳐 돌리면 두 쪽 비용 추정이
 > 모두 무의미해집니다.
 
-| # | 단계 | 예상 | 비고 |
+| # | 단계 | 예상 | 상태 (2026-12-23) |
 |---|---|---|---|
-| 1 | `git pull` → `deepmhcii_make_input.py` → `threshold_sweep.py` | 수 분 | 우리 쪽. threshold_sweep은 여기서 처음 실제로 돌아갑니다 |
-| 2 | §5.0 clone + env | — | 우리 env와 분리 |
-| 3 | `binding.txt` 51행을 **실제 파일과 diff** | 수 분 | §5.5의 전사본 경고 |
-| 4 | `--mode 5cv` | **1–2 h** | 핵심 비교. 100 모델이지만 20 epoch × bs 128 |
-| 5 | `--mode train` | 13–32 분 | 6번이 이 체크포인트를 재사용 |
+| 1a | `deepmhcii_make_input.py` | 수 분 | ✅ **완료** — 25,628 / 6,407 / fold `[5126,5126,5126,5125,5125]` 검증됨 |
+| 1b | `threshold_sweep.py` | 5–15 분 | 미실행. 여기서 처음 실제로 돌아갑니다 |
+| 2 | §5.0 clone + env | 30 분 | ✅ **완료** — torch 1.10.2가 4090에서 돕니다 (§5.0) |
+| 3 | `binding.txt` 51행을 **실제 파일과 diff** | 수 분 | ✅ **완료** — `deepmhcii_binding_check.py`, 6개 항목 전부 일치 |
+| 4 | `--mode 5cv` | **4.9 h** | 100 모델, 20 epoch × bs 128 (실측 57.1 ms/step) |
+| 5 | `--mode train` | **1.2 h** | 6번이 이 체크포인트를 재사용. **헤드라인은 이쪽** — 아래 주석 |
 | 6 | `--mode binding` (B-1) | 수 분 | 36행, McNemar |
-| 7 | B-2 allele swap | 스크립트 작성 후 | clone 전에는 못 씁니다 |
-| 8 | **그 다음** 1200 런 (§4.1) | 20.2 h | 밤새 |
+| 7 | B-2 allele swap | 스크립트 작성 후 | clone이 생겼으니 이제 쓸 수 있습니다 |
+| 8 | **그 다음** 1200 런 (§4.1) | 19.7 h = **2박** | §4.3(c-2) 야간 창 |
 
-> **5번에서 확인할 것:** `--mode train`의 val split이 5cv의 fold와 같은지, 아니면
-> 별도 난수 split인지 `main.py`에서 확인하세요. 별도라면 binding 모드가 쓰는 모델은
-> 5cv 표의 모델과 **다른 draw**이고, B-1 결과를 5cv 표 옆에 쓸 때 그 사실을 밝혀야
-> 합니다. 지금 확인된 범위로는 판정 불가입니다.
+4–6번 합계 **약 6.2 h**라 야간 창(14 h) 하나에 여유 있게 들어갑니다.
+
+> **5번 질문의 답 — 소스에서 확정했습니다 (더 이상 "판정 불가"가 아닙니다).**
+> `main.py`의 `train()`은 `valid_data`가 없으면
+> `train_test_split(test_size=data_cnf.get('valid', 1000), random_state=1240)`으로
+> **1,000행을 떼어 냅니다.** 우리 `data_cartcell.yaml`에 `valid` 키가 없으므로
+> (생성기가 일부러 뺐고 상류 `data.yaml`에도 없습니다) 이 폴백이 작동합니다.
+> 그런데 **`--mode 5cv`도 `valid_data`를 넘기지 않습니다** —
+> `train(model, data_cnf, model_cnf, train_data=train_data)`로만 부릅니다. 따라서:
+>
+> - **5cv에서 선택에 쓰이는 1,000행은 학습 부분(4/5)에서 떼어 낸 것이고, 평가되는
+>   fold가 아닙니다.** 즉 저쪽 5cv 예측은 **선택에 오염되지 않았습니다.**
+> - **우리 OOF는 오염돼 있습니다.** `train_phase3.py`의 `train_one_fold`는 `va_idx`의
+>   AUPRC로 체크포인트를 고른 **바로 그 `va_idx`에 대해** OOF를 씁니다. 600 draw 중
+>   최대를 그 행들에서 고른 것이니 위로 편향됩니다.
+> - 🚨 **그래서 `--mode 5cv` ↔ 우리 OOF 비교는 우리에게 유리한 쪽으로 기울어
+>   있습니다.** §5.3이 잡은 선택 *지표* 비대칭(PCC vs AUPRC) 위에 선택 *데이터*
+>   비대칭이 하나 더 쌓입니다. **test(6,407행)는 양쪽 다 깨끗하므로 헤드라인 비교는
+>   `--mode 5cv`가 아니라 기본 모드(train + eval on test)** 로 가야 합니다. 5cv는
+>   보조로 남기고, 쓸 때 이 비대칭을 각주에 적으세요. 앙상블 크기도 다릅니다
+>   (우리 5-fold 평균 vs 저쪽 20모델 평균).
+> - 20개 앙상블 모델이 `random_state=1240`을 **공유**하므로 한 fold 안에서 전부 같은
+>   1,000행을 씁니다. 다양성은 init과 shuffle에서만 옵니다.
 
 ### 5.0 환경 — 이 저장소에 없는 유일한 것
 
 `deepmhcii_make_input.py`와 `threshold_sweep.py`는 커밋돼 있지만, **DeepMHCII 저장소
 자체와 그 실행 환경은 여기 없습니다.** 그 기계에서 한 번 해야 합니다.
+
+> ### ✅ 2026-12-23: 끝났습니다 — torch 1.10.2가 4090에서 **돕니다**
+>
+> 가장 컸던 일정 리스크였습니다. `requirements.txt`가 **torch==1.10.2 / python 3.9.7**로
+> 2022년 고정이고 4090은 **sm_89**라, 커널이 없어 아예 안 뜰 가능성을 의심했습니다.
+> **실측으로 기각했습니다.** 아래가 실제로 만든 환경입니다.
+>
+> ```bash
+> # conda 없음. uv가 파이썬까지 받아 줍니다.
+> mkdir -p ~/Desktop/공부/DeepMHCII_clone && cd ~/Desktop/공부/DeepMHCII_clone
+> git clone --depth 1 https://github.com/yourh/DeepMHCII.git
+> uv venv --python 3.9 .venv39
+> uv pip install --python .venv39 "torch==1.10.2" \
+>   --index-url https://download.pytorch.org/whl/cu113
+> uv pip install --python .venv39 "setuptools<81"      # 아래 함정
+> uv pip install --python .venv39 -r DeepMHCII/requirements.txt
+> ```
+>
+> - **`setuptools<81`을 꼭 먼저.** torch 1.10.2가 `pkg_resources`를 import하는데 uv
+>   venv에는 setuptools가 없고, setuptools 81+는 `pkg_resources`를 **뺐습니다.**
+>   안 깔면 `import torch`부터 `ModuleNotFoundError`입니다.
+> - **저장소 바깥, 전용 디렉터리에 clone하세요.** 우리 env는 torch 2.6.0+cu124이고
+>   저쪽은 1.10.2입니다. 리포 안에 두면 중첩 git 저장소가 되어 커밋이 지저분해집니다.
+> - **검증은 `deepmhcii_env_probe.py`로.** import만 보면 안 됩니다 — `IConv`가
+>   `groups=batch_size`짜리 grouped conv1d라 cuDNN 경로이고, cuDNN에는 PTX 폴백이
+>   없습니다. 프로브는 그 연산 자체와 실제 네트워크 forward/backward까지 돌립니다.
+>
+> ```bash
+> cd <clone 부모>
+> .venv39/Scripts/python.exe \
+>   <repo>/codes/custom_codes/deepmhcii_env_probe.py --repo <clone>/DeepMHCII
+> ```
+>
+> **arch list는 판정 근거가 못 됩니다.** 1.10.2는 `sm_37..sm_86 + compute_37`을 싣고
+> 돌고, 2.6.0은 **PTX를 하나도 안 싣고도** 돕니다. 둘 다 `sm_89` 네이티브가 없는데
+> 둘 다 실행됩니다. **연산을 직접 돌려 보는 것 말고는 답이 없습니다.**
 
 ```bash
 git clone https://github.com/yourh/DeepMHCII.git
@@ -315,19 +371,40 @@ binding.txt                :  pdb  mhc_name  mhc_seq  peptide_seq  core   (core�
 
 `len(peptide) < 9`인 행은 버립니다. 최대 길이 제한은 없고 padding은
 `peptide_len: 21`(학습) / `40`(binding)에 맞춰 `MHCIIDataset`이 처리합니다.
-`ACIDS = '0-ACDEFGHIKLMNPQRSTVWY'` — 21토큰, index 0이 padding.
+`ACIDS = '0-ACDEFGHIKLMNPQRSTVWY'` — **22토큰**(2026-12-23 정정, 21이 아님):
+index 0이 padding, **index 1이 `'-'` = gap/unknown**, 그 뒤 아미노산 20종.
+`datasets.py`가 `ACIDS.index(x if x in ACIDS else '-')`로 인코딩하므로 **모르는 문자는
+전부 `'-'`로 갑니다.** 이게 `pseudosequence.2016.all.X.dat`의 `X`가 터지지 않는 이유이고,
+**우리 pseudo CSV의 `X`도 같은 버킷으로 갑니다** — 우리 `blosum_encode`는 X를 0 열 +
+mask 0으로 죽이는데 저쪽은 **학습되는 gap 임베딩**을 줍니다. 비대칭이지만 치명적이진
+않고, 표 각주에 적으면 됩니다. 우리 peptide에는 X가 0개라 peptide 쪽은 무관합니다.
 
 ### 5.2 소요 시간 추정 — 우리 데이터 기준
 
-우리 train 25,628행, bs=128 기준으로 step 수를 센 값입니다. step당 시간은
-우리 Phase2 실측(6.04 ms/step @ bs=32)에서 올려 잡은 **10–25 ms/step** 범위입니다.
+**2026-12-23: 추정이 실측으로 바뀌었고, 숫자가 올라갔습니다.** 이전 판은 우리 Phase2
+실측에서 올려 잡은 10–25 ms/step을 썼는데, **고정된 torch 1.10.2에서는 57.1 ms/step**
+입니다. 그 10–25 범위는 **최신 torch 기준으로는 맞았습니다** — 2.6.0이 20.3 ms/step.
 
-| 모드 | 학습하는 모델 수 | 총 step | **추정 시간** |
-|---|---|---|---|
-| `--mode 5cv` | 20 × 5 fold = **100개** | 322,000 | **0.9 – 2.2 h** |
-| 기본 (train/eval) | **20개** | 77,200 | **13 – 32 분** |
-| `--mode binding` | **0개** (train 체크포인트 재사용) | — | 수 분 |
-| `--mode lomo` | 20 × 약 45 group × 5 = **4,500개** | 2,034만 | **약 85 h — 돌리지 마세요** |
+| 모드 | 학습 모델 수 | 총 step | **torch 1.10.2 (고정)** | torch 2.6.0 |
+|---|---|---|---|---|
+| `--mode 5cv` | 20 × 5 fold = **100개** | 306,000 | **4.9 h** | 1.7 h |
+| 기본 (train/eval) | **20개** | 77,200 | **1.2 h** | 0.4 h |
+| `--mode binding` | **0개** (train 체크포인트 재사용) | — | 수 분 | 수 분 |
+| `--mode lomo` | 20 × 약 45 group × 5 = **4,500개** | 2,034만 | **약 320 h — 돌리지 마세요** | 115 h |
+
+step 수를 322,000에서 **306,000으로 정정**했습니다: 5cv의 각 fold에서 `train()`이
+4/5(20,502행)를 받은 뒤 **selection용으로 1,000행을 또 떼므로** 실제 학습은 19,502행,
+bs=128에서 153 step/epoch입니다. 기본 모드도 25,628 − 1,000 = 24,628행 → 193 step.
+
+**1.10.2를 권합니다.** 핵심 비교 전체(5cv 4.9 h + train 1.2 h + binding 수 분)가
+**약 6.2 h**라 야간 창(14 h) 하나에 여유 있게 들어갑니다. 즉 **충실도가 공짜입니다** —
+"저자 코드를 공개된 그대로 돌렸다"가 조건 없이 성립하는 쪽을 버릴 이유가 없습니다.
+2.6.0으로 바꾸면 2.8배 빠르지만 TF32 기본값까지 달라지고(1.10은 matmul TF32 on,
+1.12+는 off), 어차피 **양쪽 다 우리 split으로 처음부터 학습**하므로 재현할 공개 수치가
+없어 속도 말고 얻는 게 없습니다. 파라미터 수는 두 버전에서 354,497로 동일합니다.
+
+> 위 시간은 **연산만**입니다 — DataLoader도, epoch마다 도는 valid 패스도 빠져 있어
+> 실제 런은 조금 더 걸립니다.
 
 **LOMO만 비현실적입니다.** 필요하면 `-n 3`으로 앙상블을 줄여 약 13 h이지만,
 그건 저쪽 방법을 바꾸는 것이므로 **비교 표에는 쓸 수 없습니다**(별도 보조 분석으로만).
@@ -402,7 +479,9 @@ python main.py -d configure/data_cartcell.yaml -m configure/deepmhcii_cartcell.y
   크기가 정해져 **peptide 길이와 무관**합니다. 즉 코드 변경 없이 돕니다.
   나머지 하이퍼파라미터는 전부 저쪽 값 그대로 — **padding 폭은 데이터의 성질이지
   방법이 아닙니다**(저쪽 binding 모드도 이미 40을 씁니다).
-- **모델 크기 확정: 354,465 파라미터** (IConv 187,648 + 나머지 166,817).
+- **모델 크기 확정: 354,497 파라미터** (IConv 187,648 + 나머지 166,849) — 실제로
+  빌드해 센 값입니다(torch 1.10.2와 2.6.0 양쪽에서 동일). **이전에 적힌 354,465는
+  ACIDS를 21토큰으로 세서 난 오차**이고, 차이 32는 16폭 임베딩 2개의 행 하나씩입니다.
   우리 Phase2 235,492 / Phase3 269,235과 같은 자릿수입니다.
 - `len(peptide) < 9`인 행은 우리 데이터에 **0개**라, `get_data`가 아무것도 버리지 않아
   cv_id 행 수 assert가 성립합니다. 비표준 잔기도 0개.
