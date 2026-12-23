@@ -1,0 +1,117 @@
+{
+  "evaluable": [
+    "1A6A",
+    "1AQD",
+    "1BX2",
+    "1FV1",
+    "1FYT",
+    "1H15",
+    "1HQR",
+    "1J8H",
+    "1KLG",
+    "1SJE",
+    "1SJH",
+    "1T5X",
+    "1UVQ",
+    "1YMM",
+    "1ZGL",
+    "2FSE",
+    "3C5J",
+    "3L6F",
+    "3LQZ",
+    "3PDO",
+    "3PGD",
+    "3QXA",
+    "4AEN",
+    "4D8P",
+    "4GG6",
+    "4H1L",
+    "4H25",
+    "4IS6",
+    "4MCY",
+    "4MCZ",
+    "4MD4",
+    "4MD5",
+    "4MDI",
+    "4OV5",
+    "4P57",
+    "4P5M"
+  ],
+  "dropped": {
+    "mouse": [
+      "1IAO",
+      "1MUJ",
+      "2IAD",
+      "4P23"
+    ],
+    "no_allele": [
+      "1JK8",
+      "1S9V",
+      "4OZG"
+    ],
+    "short": [
+      "1IAO",
+      "1PYW",
+      "1S9V",
+      "2Q6W",
+      "2SEB",
+      "3WEX",
+      "4H26",
+      "4I5B",
+      "4P4K"
+    ],
+    "has_X": [
+      "1PYW",
+      "2IPK"
+    ],
+    "long": []
+  },
+  "exposed_train": [
+    "1AQD",
+    "1BX2",
+    "1FV1",
+    "1FYT",
+    "1HQR",
+    "1J8H",
+    "1KLG",
+    "1SJH",
+    "1T5X",
+    "3C5J",
+    "3PDO",
+    "3PGD",
+    "4IS6",
+    "4MCY",
+    "4OV5"
+  ],
+  "exposed_test": [
+    "1SJE",
+    "4MDI"
+  ],
+  "allele_dependent_core_peptides": [],
+  "checks": {
+    "rows": {
+      "got": 51,
+      "expected": 51
+    },
+    "evaluable": {
+      "got": 36,
+      "expected": 36
+    },
+    "dropped": {
+      "got": 15,
+      "expected": 15
+    },
+    "allele_dependent_cores": {
+      "got": 0,
+      "expected": 0
+    },
+    "exposed_train": {
+      "got": 15,
+      "expected": 15
+    },
+    "exposed_test": {
+      "got": 2,
+      "expected": 2
+    }
+  }
+}
