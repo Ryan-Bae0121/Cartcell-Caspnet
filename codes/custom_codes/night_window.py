@@ -5,9 +5,15 @@ be free, so runs are confined to a window: weekdays 17:30 -> 07:30, and the
 whole weekend. A 30-minute cushion sits on each side of the stated 08:00-17:00
 work day, because the point of the window is that nobody notices it.
 
-Blocked, therefore, is exactly: Mon-Fri, 07:30 <= t < 17:30. Everything else is
-open -- which means Friday 17:30 runs straight through to Monday 07:30 without
-interruption (62 hours).
+Blocked, therefore, is exactly: Mon-Fri, 07:30 <= t < 17:30, minus the days in
+HOLIDAYS. Everything else is open -- which means Friday 17:30 runs straight
+through to Monday 07:30 without interruption (62 hours).
+
+HOLIDAYS is an explicit list of dates the owner has said they are not working,
+never a rule. A computed holiday calendar would eventually hand the GPU to a
+run on a day the owner turned out to be at their desk, which is the one failure
+this module exists to prevent; a date that has to be typed in cannot do that
+silently. Dates in the past are harmless and are left in as a record.
 
 Two callers use this:
 
@@ -34,6 +40,11 @@ CUSHION_MIN = 30
 BLOCK_START = dt.time(7, 30)
 BLOCK_END = dt.time(17, 30)
 
+# Days off, stated by the owner, treated exactly like a weekend.
+HOLIDAYS = {
+    dt.date(2026, 12, 25),      # Christmas Day (Fri) -- owner off, 2026-12-24
+}
+
 _STEP = dt.timedelta(minutes=1)
 # Friday 17:30 -> Monday 07:30 is 62 h; a week is a safe scan ceiling.
 _MAX_SCAN = dt.timedelta(days=8)
@@ -42,6 +53,8 @@ _MAX_SCAN = dt.timedelta(days=8)
 def is_blocked(when):
     """True if the GPU must stay free at ``when`` (a naive local datetime)."""
     if when.weekday() >= 5:          # Saturday, Sunday
+        return False
+    if when.date() in HOLIDAYS:
         return False
     return BLOCK_START <= when.time() < BLOCK_END
 
@@ -93,8 +106,11 @@ def status(when=None):
         "now": when.isoformat(timespec="seconds"),
         "weekday": when.strftime("%a"),
         "open": open_now,
-        "window": "weekdays 17:30->07:30 + all weekend",
+        "window": "weekdays 17:30->07:30 + all weekend"
+                  + (f" + {len(HOLIDAYS)} holiday(s)" if HOLIDAYS else ""),
     }
+    if when.date() in HOLIDAYS:
+        out["holiday"] = when.date().isoformat()
     if open_now:
         closes = next_close(when)
         left = (closes - when).total_seconds()

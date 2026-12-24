@@ -412,7 +412,16 @@ def plan(job, units, not_before=None):
     print(f"\n  pending: {len(pending)} units, {budget_total:.2f} h budgeted "
           f"({expect_total:.2f} h expected at measured per-epoch rates)")
     print(f"  finishes by ~{cursor:%a %Y-%m-%d %H:%M} in the worst case")
-    print("  weekday night holds 14.0 h; Fri 17:30 -> Mon 07:30 holds 61.5 h")
+    # Computed, not stated: night_window.HOLIDAYS changes these lengths, and a
+    # hardcoded "14.0 h" would then be quietly wrong in the one place a reader
+    # checks whether the queue fits.
+    if night_window.HOLIDAYS:
+        print(f"  holidays in effect: "
+              f"{', '.join(d.isoformat() for d in sorted(night_window.HOLIDAYS))}")
+    probe = now if night_window.is_open(now) else night_window.next_open(now)
+    print(f"  next window: {probe:%a %m-%d %H:%M} -> "
+          f"{night_window.next_close(probe):%a %m-%d %H:%M} "
+          f"({night_window.seconds_until_close(probe) / 3600:.1f} h)")
 
 
 def main():
