@@ -1,0 +1,25 @@
+{
+  "fold": 4,
+  "best_epoch": 749,
+  "best_val_loss": 1.1331483125686646,
+  "val_metrics": {
+    "n": 5125,
+    "n_pos": 265,
+    "auroc": 0.812804953800761,
+    "auprc": 0.4440075681229234,
+    "pearson_r": 0.700835615890732,
+    "mse": 0.037876867938275424
+  },
+  "selected_on": "auprc",
+  "selected_score": 0.4440075681229234,
+  "alt_selection": {
+    "composite": {
+      "score": 0.7771725462576807,
+      "epoch": 331
+    },
+    "rmax": {
+      "score": 0.7102966291955443,
+      "epoch": 506
+    }
+  }
+}
