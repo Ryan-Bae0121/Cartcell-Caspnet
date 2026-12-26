@@ -460,8 +460,10 @@ DeepMHCII는 코드 공개 + 로컬 실행 가능 + **binding core 예측이 내
 > 오차는 안전한 방향이었고(예산 과대 → 창 안에 넉넉히), 가드가 아니라 추정만
 > 바꿉니다. §5.2 표는 실측으로 갈음하세요.
 
-**B-1 (core 예측): DeepMHCII 36행 중 29행 정답 (80.6%).** 우리 쪽 대응 숫자는 아직
-없습니다 — 우리 모델에서 core를 뽑는 경로가 구현돼 있지 않아 McNemar는 아직 못 돕니다.
+**B-1 (core 예측): DeepMHCII 36행 중 29행 정답 (80.6%).** 우리 쪽 추출 경로는
+이제 있습니다 — `core_binding_eval.py` (아래). 체크포인트가 그 기계에만 있어 거기서
+돌려야 하고, McNemar는 **저쪽 per-row 예측이 있어야** 돕니다: binding 모드가 29/36만
+출력하고 행별 picks를 남기지 않아서, `pdb <TAB> core` TSV로 한 번 다시 뽑아야 합니다.
 
 **🚨 헤드라인 (test 6,407행, 양쪽 모두 선택 오염 없음).** `deepmhcii_compare.py`가
 같은 행에 두 정의를 모두 적용합니다. 우리 점수는 `reg_yhat` — 같은 affinity 척도의
@@ -776,6 +778,43 @@ train: `1J8H` `1FYT` `1SJH` `3PGD` `3PDO` `1AQD` `1KLG` `3C5J` `4OV5` `4IS6` `1T
 학습했으므로, seen(15) vs unseen(21)에서 정확도가 크게 다르면 "affinity를 맞춘 것이
 core 위치를 간접적으로 날카롭게 한다"는 얘기가 됩니다. **DeepMHCII도 우리 split으로
 학습하니 노출이 동일**해서, 이 쪼개기가 양쪽에 똑같이 적용됩니다.
+
+#### B-1 실행 — `core_binding_eval.py`
+
+```bash
+cd codes/custom_codes
+python -I core_binding_eval.py --binding ../../../DeepMHCII/data/binding.txt
+```
+
+```bash
+# 저쪽 per-row picks를 받은 뒤 (pdb <TAB> core), 짝지어 McNemar까지
+python -I core_binding_eval.py --binding ../../../DeepMHCII/data/binding.txt \
+  --their-cores deepmhcii_cores.tsv
+```
+
+**core 정의는 §4의 3.13–3.23× 수치와 같은 규칙을 씁니다** — fold 체크포인트에 걸쳐
+**평균낸** `pos_prob`의 argmax, tensor 좌표. `register_shift.predict_variants`가 쓰는
+것과 같습니다. 여기서 정의를 새로 만들면 그 표와 비교가 불가능해집니다. 일반 peptide는
+shift도 flank도 없으므로 tensor 위치가 곧 peptide 상대 위치이고, 9-mer는
+`peptide[t:t+9]`입니다. 모델이 peptide 끝을 넘겨 가리키면(§4에서 300 중 27건)
+**버리지 않고 오답으로 셉니다.**
+
+- **일치는 9-mer 문자열로 판정합니다**(인덱스 아님). 한 peptide 안에서 9-mer가 반복될
+  수 있기 때문이고, 이게 chance를 `1/n`이 아니라 **열거**로 구하는 이유이기도 합니다.
+  A = t ∈ 0..16 균일, B = r ∈ 0..L−9 균일 — `core_baseline.py`와 같은 A/B입니다.
+- **offset error는 라벨의 가장 가까운 출현까지의 거리**입니다. 라벨이 peptide에 없으면
+  `None`이고 chance 0으로 처리하며, 그런 행이 있으면 경고로 찍습니다.
+- 행 필터와 allele 매핑은 **`deepmhcii_binding_check.py`에서 import** 합니다
+  (`classify()`로 추출해 공유). 사본을 만들면 36이라는 수가 두 가지 뜻을 갖게 됩니다.
+
+여기서 확인한 값 — 평가 가능 36행, 노출 **train 15 / test 2 / unseen 19**(검증된
+체크와 일치), **평균 chance A 0.0588, B 0.1515**. A가 정확히 1/17이라는 건 36행에서
+라벨 9-mer가 각 peptide 안에 한 번씩만 나온다는 뜻입니다.
+
+> **검정력을 결과보다 먼저 읽으세요.** n=36에서 비율의 95% CI는 약 **±16 %p**.
+> DeepMHCII의 29/36과 우리 숫자의 차이가 McNemar에서 유의하지 않게 나오는 쪽이
+> 기본값이라고 보는 게 맞습니다. 51행 중 27행이 DRB1이라 per-allele 분해는 하지 않고
+> pooled만 냅니다.
 
 #### 작업 B-2 — allele swap (라벨 불필요): "allele 조건화가 실제로 쓰이는가"
 

@@ -101,6 +101,39 @@ def read_binding(path):
     return pd.DataFrame(rows)
 
 
+def classify(df, ours):
+    """Split read_binding's rows into evaluable PDB ids and per-reason lists.
+
+    A row is counted under EVERY reason it fails, so 1IAO (mouse and 12 aa),
+    1S9V (no allele and 11 aa) and 1PYW (11 aa and an X) appear twice. The
+    union is what the evaluable count rests on, so the per-reason lists sum to
+    more than len(dropped) by design.
+
+    Shared with core_binding_eval.py so the allele mapping and the filter have
+    one home: a second copy would drift and the 36 would stop meaning one thing.
+    """
+    reasons = {"mouse": [], "no_allele": [], "short": [], "has_X": [], "long": []}
+    evaluable = []
+    for _, r in df.iterrows():
+        why = []
+        if r["mhc"].startswith("H-2"):
+            why.append("mouse")
+        elif r["our_allele"] is None or r["our_allele"] not in ours:
+            why.append("no_allele")
+        if r["len"] < MIN_LEN:
+            why.append("short")
+        if r["len"] > MAX_LEN:
+            why.append("long")
+        if r["has_X"]:
+            why.append("has_X")
+        if why:
+            for w in why:
+                reasons[w].append(r["pdb"])
+        else:
+            evaluable.append(r["pdb"])
+    return evaluable, reasons
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -121,25 +154,7 @@ def main():
     df["len"] = df["peptide"].str.len()
     df["has_X"] = df["peptide"].str.contains("X")
 
-    reasons = {"mouse": [], "no_allele": [], "short": [], "has_X": [], "long": []}
-    evaluable = []
-    for _, r in df.iterrows():
-        why = []
-        if r["mhc"].startswith("H-2"):
-            why.append("mouse")
-        elif r["our_allele"] is None or r["our_allele"] not in ours:
-            why.append("no_allele")
-        if r["len"] < MIN_LEN:
-            why.append("short")
-        if r["len"] > MAX_LEN:
-            why.append("long")
-        if r["has_X"]:
-            why.append("has_X")
-        if why:
-            for w in why:
-                reasons[w].append(r["pdb"])
-        else:
-            evaluable.append(r["pdb"])
+    evaluable, reasons = classify(df, ours)
 
     dropped = {p for v in reasons.values() for p in v}
 
