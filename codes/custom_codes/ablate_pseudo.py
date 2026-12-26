@@ -8,11 +8,22 @@ training allele's, so there is nothing for the model to transfer -- the
 prediction should be driven by the peptide alone.
 
 Headline result (both alleles tested): the MHC branch is inert on a held-out
-allele, AND the predicted core never moves -- the latter for an ARCHITECTURAL
-reason, not the placeholders. ``common.CoreRegister`` scores candidate core
-positions from the peptide feature map alone and ``mhc_vec`` is fused only after
-the core is picked, so ``pos_prob`` cannot depend on the allele even with real
-pseudo-sequences.
+allele, AND the predicted core never moves.
+
+    CORRECTION 2026-12-26. The sentence that stood here explained the second
+    half as ARCHITECTURAL -- that ``common.CoreRegister`` scores candidate core
+    positions from the peptide feature map alone, ``mhc_vec`` being fused only
+    after the core is picked, so ``pos_prob`` could not depend on the allele
+    even with real pseudo-sequences. That describes the module as it was before
+    ``core_conditioning``. It now adds ``cond_gate * cos(mhc_proj(mhc_vec),
+    feat)`` to the score BEFORE the softmax, and its own error message says the
+    caller must encode the allele before selecting the core, not after. All
+    three gpu600 configs set ``core_conditioning: true``.
+
+    So the claim holds only for an arm built with ``mhc_dim=None``, which has no
+    ``cond_gate`` at all. For a conditioned checkpoint, whether the core moves
+    with the allele is a measurement: ``allele_swap_core.py``. The inertness
+    result above is unaffected -- it was measured, not derived from this.
 
 This script tests that claim directly on an existing LOMO checkpoint by
 corrupting only the held-out allele's pseudo input and re-predicting:

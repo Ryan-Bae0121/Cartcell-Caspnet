@@ -822,10 +822,29 @@ B-1이 못 하는 질문이 여기 있고, 이게 논문에서 새로운 쪽입�
 
 같은 peptide를 **여러 allele과 짝지어 core 예측이 움직이는지** 봅니다.
 
-- **우리 쪽은 측정이 아니라 증명입니다.** `CoreRegister`가 `mhc_vec`을 core 선택
-  **이후에** 융합하므로 `pos_prob`는 **설계상 allele에 의존할 수 없습니다**
-  (`ablate_pseudo.py` 주석). 이동률 **정확히 0%**이고, 이건 실험이 아니라 구조적 사실로
-  적어야 합니다 — 재서 0이 나왔다고 쓰면 안 됩니다.
+> **[정정] 2026-12-26 — 위 문단이 원래 "우리 쪽은 측정이 아니라 증명이고 이동률은
+> 정확히 0%"라고 적혀 있었습니다. 틀렸습니다.** 제가 `ablate_pseudo.py`의 docstring을
+> 근거로 썼는데, 그 docstring도 `core_conditioning` 도입 **이전**의 구조를 설명합니다.
+> `models/common.py`의 현재 `CoreRegister.forward`는
+>
+> ```python
+> score = self.score_conv(x).squeeze(1)
+> if self.mhc_proj is not None:
+>     cos = (F.normalize(feat, dim=1) * m.unsqueeze(2)).sum(dim=1)
+>     score = score + self.cond_gate * cos
+> pos_prob = F.softmax(score, dim=1)
+> ```
+>
+> 즉 allele이 **softmax 이전에** score로 들어가므로 **core 선택 자체에 들어갑니다.**
+> `CoreRegister`의 에러 메시지도 그렇게 적혀 있습니다 — *"the caller must encode the
+> allele before selecting the core, not after."* 그리고 **gpu600 세 config 전부
+> `core_conditioning: true`** 입니다. 따라서 **우리 쪽 이동률도 실측 대상**이고,
+> 0이 보장되는 건 `mhc_dim=None`으로 지은 arm(= `cond_gate` 자체가 없는 것)뿐입니다.
+> 스크립트는 `allele_swap_core.py`, 정정 경위는 그 docstring에 있습니다.
+
+- **우리 쪽도 측정입니다.** `cond_gate`(학습된 스칼라, fold별로 출력됨)가 pocket이
+  register를 얼마나 움직이게 할지를 정합니다. 이동률과 gate를 같이 읽으세요 — gate가
+  유의미한데 이동률이 0에 가까우면 gate가 아닌 다른 것이 효과를 뭉개고 있다는 뜻입니다.
 - **DeepMHCII 쪽이 실제 측정 대상입니다.** `IConv`가 MHC 임베딩에서 **표본마다 커널을
   생성**하므로 core 선택이 allele에 의존할 수 **있습니다**. 문제는 *할 수 있다*와
   *한다*가 다르다는 것 — 이 프로젝트는 이미 dynamic routing에서 같은 걸 겪었습니다
@@ -840,6 +859,40 @@ B-1이 못 하는 질문이 여기 있고, 이게 논문에서 새로운 쪽입�
 교란 축은 `ablate_pseudo.py`에 이미 있는 것을 그대로 씁니다(zero / permute / swap /
 unseen). 저쪽에 대응물을 쓰면 됩니다 — pseudo-sequence만 바꿔 넣고 예측 core를 받는
 inference 스크립트입니다.
+
+#### B-2 실행 — `allele_swap_core.py` (우리 쪽)
+
+```bash
+cd codes/custom_codes
+python -I allele_swap_core.py --zero-gate-control        # 행당 8개 swap, test 전체
+```
+
+```bash
+python -I allele_swap_core.py --n-swaps 0                # 67개 allele 전부, 비용 8배
+python -I allele_swap_core.py --limit 500                # 모양만 빠르게
+```
+
+각 peptide의 **실제 allele로 뽑은 core가 기준**이고, allele을 다른 실제 allele로 바꿔
+다시 뽑아 **예측 9-mer가 달라진 비율**을 냅니다. 라벨이 필요 없으니 B-1의 36행이 아니라
+**test 6,407행 전체**에서 돕니다.
+
+- **`--zero-gate-control`을 꼭 같이 주세요.** 모든 `cond_gate`를 0으로 강제하고 다시
+  재서 이동률이 **정확히 0**인지 확인합니다. 형식적인 체크가 아닙니다 — 측정된 움직임이
+  conditioning 경로를 통해 온 것이지 이 스크립트의 배치·인코딩 차이에서 온 게 아님을
+  증명합니다. 0이 아니면 모델이 아니라 측정이 틀린 것이라 거기서 멈춥니다.
+- **peptide 밖을 가리킨 pick은 빈 문자열이 아니라 인덱스로 표현합니다.** 전부 `""`로
+  뭉개면 안 움직인 pick이 움직인 것처럼 보이고(control이 깨짐), `""`를 값으로 취급하면
+  서로 다른 두 pick이 같아 보입니다. 이건 `core_baseline`의 `same_core`와 **일부러
+  다릅니다** — 그쪽은 "같은 9-mer를 추적하는가"를 묻고 비-core는 아무것도 추적하지
+  않지만, 이쪽은 "allele이 바뀌었을 때 pick이 움직였는가"를 묻고 제자리에 있는 pick은
+  그게 어디든 움직이지 않은 것입니다. `swaps_with_empty_core`로 그 비율을 같이 냅니다.
+- 문자열 기준과 **인덱스 기준 이동률을 둘 다** 냅니다. 한 peptide 안에서 9-mer가
+  반복되면 인덱스는 움직여도 문자열은 그대로일 수 있습니다.
+
+여기서 확인한 것(체크포인트가 없어 무작위 초기화 모델로): `cond_gate`를 2.0으로
+강제하면 이동이 **검출되고**(string 2.5%, 그 세팅에서), 0으로 두면 **정확히 0**입니다.
+swap에 자기 allele이 섞이지 않는 것도 확인했습니다. 즉 배관은 맞고, 실제 숫자는 학습된
+gate로 그 기계에서 나옵니다.
 
 > **B-2가 B-1보다 중요합니다.** B-1은 n=36에 DRB1 편중이고 정답이 allele에 의존하지
 > 않아, 잘해야 "둘 다 core를 찾는다"까지입니다. B-2는 우리 질문에 직접 답하고,
