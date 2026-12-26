@@ -894,6 +894,28 @@ python -I allele_swap_core.py --limit 500                # 모양만 빠르게
 swap에 자기 allele이 섞이지 않는 것도 확인했습니다. 즉 배관은 맞고, 실제 숫자는 학습된
 gate로 그 기계에서 나옵니다.
 
+#### B-2 저쪽 대응물 — **clone 후에 작성** (2026-12-26 결정)
+
+지금 쓰면 저쪽 `Model` API를 추측하게 되고, 그건 이 프로젝트에서 이미 사고가 난
+패턴입니다. clone 한 뒤에 쓰되, 백지에서 시작하지 마세요 — **`--mode binding`이 이미
+예측 core를 계산합니다**(라벨과 비교해 29/36을 냈으니까). 그 경로를 재사용하는 게
+전부입니다.
+
+clone 후 읽을 것, 이 순서로:
+
+1. `main.py`의 `--mode binding` 분기 — 예측 core를 **어떤 함수가** 내놓는지, 그리고
+   `pdb` 단위로 결과를 어떻게 모으는지. **B-1의 McNemar에 필요한 per-row picks도 같은
+   자리에서 나옵니다** — `pdb <TAB> core` TSV로 떨구는 게 이때 같이 할 일입니다.
+2. `deepmhcii/models.py`의 `Model.get_scores` 계열 — forward를 어떤 시그니처로 부르는지.
+3. `deepmhcii/datasets.py`의 `MHCIIDataset` — `mhc_seq`를 **allele 이름으로 조회**하므로,
+   swap은 이름이 아니라 **넘기는 pseudo-sequence 자체를 바꿔야** 합니다
+   (§5.5의 입력 검증에서 확인된 동작: 3열은 파싱만 하고 버리고 실제 서열은 `mhc_seq`에서
+   옴). 이 한 가지가 저쪽 swap 구현의 전부입니다.
+
+맞춰야 할 규약은 `allele_swap_core.py`와 **같게** 두세요 — 같은 test 6,407행, 행당 같은
+swap 집합(같은 seed), 이동 판정은 9-mer 문자열, peptide 밖 pick은 인덱스로 표현. 안
+맞추면 두 이동률이 비교 가능한 수가 아닙니다.
+
 > **B-2가 B-1보다 중요합니다.** B-1은 n=36에 DRB1 편중이고 정답이 allele에 의존하지
 > 않아, 잘해야 "둘 다 core를 찾는다"까지입니다. B-2는 우리 질문에 직접 답하고,
 > 표본이 177배 크며, 라벨이 필요 없습니다. **순서를 B-2 먼저로 잡아도 됩니다.**
