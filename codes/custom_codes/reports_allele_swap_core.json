@@ -1,0 +1,86 @@
+{
+ "provenance": {
+  "n_test_rows": 6407,
+  "n_alleles": 68,
+  "n_swaps": 51256,
+  "swaps_per_row": 8,
+  "seed": 20261226,
+  "device": "cuda",
+  "core_rule": "argmax of fold-averaged pos_prob; shift judged on the 9-mer string, as in core_baseline/register_shift",
+  "architecture_note": "core_conditioning adds cond_gate * cos(mhc) to the score BEFORE the softmax (models/common.py), so pos_prob does depend on the allele; gpu_handoff 5.5 and ablate_pseudo's docstring say otherwise and predate the flag"
+ },
+ "arms": {
+  "phase2": {
+   "n_swaps": 51256,
+   "shift_rate_pooled": 0.06465584516934603,
+   "shift_rate_per_row_mean": 0.06465584516934603,
+   "rows_that_ever_shift": 0.14609021382862494,
+   "index_shift_rate_pooled": 0.06465584516934603,
+   "swaps_with_empty_core": 0.07739581707507413,
+   "cond_gate_per_fold": [
+    2.521456241607666,
+    -3.780066728591919,
+    1.1949527263641357,
+    -1.1798791885375977,
+    -2.1296143531799316
+   ],
+   "conditioned": true,
+   "zero_gate_control": {
+    "n_swaps": 51256,
+    "shift_rate_pooled": 0.0,
+    "shift_rate_per_row_mean": 0.0,
+    "rows_that_ever_shift": 0.0,
+    "index_shift_rate_pooled": 0.0,
+    "swaps_with_empty_core": 0.07070391759013579
+   }
+  },
+  "phase3": {
+   "n_swaps": 51256,
+   "shift_rate_pooled": 0.20099110348056812,
+   "shift_rate_per_row_mean": 0.20099110348056812,
+   "rows_that_ever_shift": 0.41938504760418294,
+   "index_shift_rate_pooled": 0.20099110348056812,
+   "swaps_with_empty_core": 0.1338770095208366,
+   "cond_gate_per_fold": [
+    7.869179725646973,
+    -4.39758825302124,
+    5.030219078063965,
+    -8.82158374786377,
+    -8.51726245880127
+   ],
+   "conditioned": true,
+   "zero_gate_control": {
+    "n_swaps": 51256,
+    "shift_rate_pooled": 0.0,
+    "shift_rate_per_row_mean": 0.0,
+    "rows_that_ever_shift": 0.0,
+    "index_shift_rate_pooled": 0.0,
+    "swaps_with_empty_core": 0.10113937880443265
+   }
+  },
+  "norouting": {
+   "n_swaps": 51256,
+   "shift_rate_pooled": 0.22295926330575933,
+   "shift_rate_per_row_mean": 0.22295926330575933,
+   "rows_that_ever_shift": 0.4577805525206805,
+   "index_shift_rate_pooled": 0.22295926330575933,
+   "swaps_with_empty_core": 0.13165287966286873,
+   "cond_gate_per_fold": [
+    11.907719612121582,
+    -5.2905683517456055,
+    8.449607849121094,
+    -7.150620460510254,
+    -10.969204902648926
+   ],
+   "conditioned": true,
+   "zero_gate_control": {
+    "n_swaps": 51256,
+    "shift_rate_pooled": 0.0,
+    "shift_rate_per_row_mean": 0.0,
+    "rows_that_ever_shift": 0.0,
+    "index_shift_rate_pooled": 0.0,
+    "swaps_with_empty_core": 0.09926642734509131
+   }
+  }
+ }
+}

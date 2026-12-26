@@ -46,3 +46,12 @@ codes/custom_codes/reports_smoke_night/
 # tracked train/test TSVs + mhc_ii_pseudo.csv, and the script verifies what it
 # wrote. Same reason lomo_pool.txt is ignored.
 codes/custom_codes/deepmhcii_input/
+
+# B-2 swap set and the picks it came back with: 2.3 MB each and both
+# regenerable -- `deepmhcii_swap.py emit` is deterministic from the tracked
+# test TSV + pseudo CSV + seed, and the picks are a few minutes of inference
+# over tracked checkpoints. The sha256 of all three is recorded in
+# gpu_handoff.md 5.5 so a regenerated set can be checked to be the SAME set,
+# which is the one property the comparison depends on.
+codes/custom_codes/reports_swapset.tsv
+codes/custom_codes/reports_deepmhcii_swap_picks.tsv

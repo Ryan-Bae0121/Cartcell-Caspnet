@@ -363,17 +363,17 @@ DeepMHCII는 코드 공개 + 로컬 실행 가능 + **binding core 예측이 내
 > 10.55 s로 계단처럼 꺾인 기록이 있어서(§5.14 부근), 겹쳐 돌리면 두 쪽 비용 추정이
 > 모두 무의미해집니다.
 
-| # | 단계 | 예상 | 상태 (2026-12-23) |
+| # | 단계 | 예상 | 상태 (2026-12-26) |
 |---|---|---|---|
 | 1a | `deepmhcii_make_input.py` | 수 분 | ✅ **완료** — 25,628 / 6,407 / fold `[5126,5126,5126,5125,5125]` 검증됨 |
-| 1b | `threshold_sweep.py` | 5–15 분 | 미실행. 여기서 처음 실제로 돌아갑니다 |
+| 1b | `threshold_sweep.py` | 5–15 분 | ✅ **완료 (2026-12-26)** — 비교표의 AUPRC 선택 칸과 4자리까지 일치. 선택 규칙 비대칭은 §5.0b |
 | 2 | §5.0 clone + env | 30 분 | ✅ **완료** — torch 1.10.2가 4090에서 돕니다 (§5.0) |
 | 3 | `binding.txt` 51행을 **실제 파일과 diff** | 수 분 | ✅ **완료** — `deepmhcii_binding_check.py`, 6개 항목 전부 일치 |
 | 4 | `--mode` 생략 (train + eval) | **1.2 h** | **헤드라인은 이쪽** — 아래 주석. 6번이 이 체크포인트를 재사용 |
-| 5 | `--mode binding` (B-1) | 수 분 | 36행, McNemar |
+| 5 | `--mode binding` (B-1) | 수 분 | ✅ **완료** — 29/36. McNemar까지 2026-12-26 (`project_status.md` §5.16b) |
 | 6 | `--mode 5cv` | **4.9 h** | 100 모델, 20 epoch × bs 128 (실측 57.1 ms/step). 보조 |
-| 7 | B-2 allele swap | 스크립트 작성 후 | clone이 생겼으니 이제 쓸 수 있습니다 |
-| 8 | **그 다음** 1200 런 (§4.1) | 19.7 h = **2박** | §4.3(c-2) 야간 창 |
+| 7 | B-2 allele swap | 수 분 (추론만) | ✅ **완료 (2026-12-26)** — 우리 0.065/0.201/0.223 vs 저쪽 **0.603** (§5.16c) |
+| 8 | **그 다음** 1200 런 (§4.1) | 실측 **21.0 h**, 1회 연속 | ✅ **완료 (2026-12-24/25)** — §4.1a |
 
 4–6번 합계 **약 6.2 h**라 야간 창(14 h) 하나에 여유 있게 들어갑니다.
 
@@ -460,10 +460,18 @@ DeepMHCII는 코드 공개 + 로컬 실행 가능 + **binding core 예측이 내
 > 오차는 안전한 방향이었고(예산 과대 → 창 안에 넉넉히), 가드가 아니라 추정만
 > 바꿉니다. §5.2 표는 실측으로 갈음하세요.
 
-**B-1 (core 예측): DeepMHCII 36행 중 29행 정답 (80.6%).** 우리 쪽 추출 경로는
-이제 있습니다 — `core_binding_eval.py` (아래). 체크포인트가 그 기계에만 있어 거기서
-돌려야 하고, McNemar는 **저쪽 per-row 예측이 있어야** 돕니다: binding 모드가 29/36만
-출력하고 행별 picks를 남기지 않아서, `pdb <TAB> core` TSV로 한 번 다시 뽑아야 합니다.
+**B-1 (core 예측): DeepMHCII 36행 중 29행 정답 (80.6%), 우리는 9 / 9 / 7.**
+✅ **2026-12-26 완료 — 결과는 `project_status.md` §5.16(b).** McNemar 전부
+p < 1e-4이지만, **unseen 19행만 보면 p = 0.039–0.109로 판정 불가**입니다. 저쪽의
+train 15행 15/15가 pooled p를 끌고 갑니다.
+
+> **per-row picks는 다시 뽑을 필요가 없었습니다.** `main.py`의 binding 분기가
+> `print(pdb, mhc_name, peptide, core, core_, core == core_)`로 **행별로 이미
+> 찍고 있었고**, 그 36줄이 `logs/night_deepmhcii_deepmhcii_binding.log`에
+> 남아 있습니다. 거기서 뽑으면 clone을 건드리지 않아도 되고(다운로드 코드는
+> 체크아웃 그대로 둡니다), **29/36을 낸 바로 그 실행의 pick**이라 재실행 편차가
+> 끼어들 여지도 없습니다. 추출본은 `reports_deepmhcii_cores.tsv`이고, True 개수가
+> 29인 것·모든 pick이 해당 peptide의 부분문자열인 것·pdb가 유일한 것을 확인했습니다.
 
 **🚨 헤드라인 (test 6,407행, 양쪽 모두 선택 오염 없음).** `deepmhcii_compare.py`가
 같은 행에 두 정의를 모두 적용합니다. 우리 점수는 `reg_yhat` — 같은 affinity 척도의
@@ -480,6 +488,29 @@ DeepMHCII는 코드 공개 + 로컬 실행 가능 + **binding core 예측이 내
 **DeepMHCII가 모든 지표에서, 두 cutoff 모두에서 우리 세 arm을 앞섭니다.** 8.71 nM
 기준에서도 같습니다 (pooled AUC 0.9354 vs 우리 최고 0.8945). macro AUC 0.8971이
 저쪽 자체 csv와 소수점 7자리까지 일치하므로 행 정렬도 독립적으로 확인된 셈입니다.
+
+> ✅ **분류 칸을 `threshold_sweep.py`로 다시 계산했습니다 (2026-12-26).** 위 표의
+> AUPRC 선택 칸과 **소수점 4자리까지 일치**합니다 — 서로 다른 두 스크립트가
+> 독립적으로 같은 수를 냈으니 이 칸은 확정으로 봐도 됩니다.
+>
+> 그런데 sweep은 위 표가 **보여주지 않는 것**을 하나 보여줍니다. 위 표는 AUPRC 선택
+> 한 규칙만 담고 있는데, `reg_yhat` × 500 nM에서 **우리 세 arm의 순위가 선택 규칙에서
+> 뒤집힙니다**:
+>
+> | 규칙 | phase2 | phase3 | no-routing | phase3 − phase2 |
+> |---|---|---|---|---|
+> | AUPRC (주 기준) | 0.8538 | **0.8707** | 0.8674 | **+0.0169** (p=.001) |
+> | composite | **0.8828** | 0.8744 | 0.8646 | **−0.0084** (p=.001) |
+> | r 최대 | **0.8856** | 0.8790 | 0.8725 | **−0.0066** (p=.001) |
+>
+> **DeepMHCII와의 격차 0.038은 이 세 규칙이 만드는 폭 0.032보다 겨우 큽니다.**
+> §5.3이 경고한 선택 규칙 비대칭이 500 nM에서도 그대로입니다 — 비교를 인용할 때
+> **규칙을 같이 적지 않으면 그 숫자는 의미가 없습니다.**
+>
+> `cls_prob`를 500 nM 랭킹에 쓰면 pooled AUC 0.69입니다. 8.71 nM에서 학습된 head라
+> 당연하고, **비교표에 넣으면 안 되는 칸**입니다. 반대로 8.71 nM에서는 `reg_yhat`
+> pooled AUC가 **phase2 0.9045로 우리 중 1위**(phase3 0.8927, no-routing 0.8945)라,
+> capsule이 보태는 양은 어느 cutoff에서도 검출되지 않습니다.
 
 > **같이 읽어야 할 것 둘.**
 >
@@ -894,7 +925,94 @@ python -I allele_swap_core.py --limit 500                # 모양만 빠르게
 swap에 자기 allele이 섞이지 않는 것도 확인했습니다. 즉 배관은 맞고, 실제 숫자는 학습된
 gate로 그 기계에서 나옵니다.
 
-#### B-2 저쪽 대응물 — **clone 후에 작성** (2026-12-26 결정)
+#### ✅ B-2 결과 — 2026-12-26, test 6,407행 × 8 swap = 51,256 swap
+
+전체는 `project_status.md` §5.16(c). 요약:
+
+| | shift(9-mer) | 한 번이라도 움직인 행 |
+|---|---|---|
+| phase2 | 0.0647 | 0.146 |
+| phase3 | 0.2010 | 0.419 |
+| no-routing | 0.2230 | 0.458 |
+| **DeepMHCII** | **0.6027** | **0.965** |
+
+- **zero-gate control 세 arm 전부 정확히 `0.000000`** — 측정된 움직임은 conditioning
+  경로에서 온 것이 맞습니다.
+- `cond_gate` 크기 순서(phase2 < phase3 < no-routing)와 이동률 순서가 **일치**합니다.
+  gate가 효과를 뭉개고 있다는 신호는 없습니다.
+- **저쪽 conditioning은 실제로 쓰입니다** — §6의 routing null과 **반대 형태**의
+  결과입니다. 다만 이동률은 "움직인다"만 말하고 "옳게 움직인다"는 말하지 않으므로,
+  B-1(29/36 vs 7–9/36)과 **반드시 같이** 인용하세요.
+
+#### ✅ B-2 저쪽 대응물 — 작성 완료 (2026-12-26)
+
+`deepmhcii_swap_infer.py`(저쪽 venv에서, clone 밖에서 `-I`로 실행) +
+`deepmhcii_swap.py`(우리 쪽, `emit` / `report`). 아래 "clone 후에 작성" 지시는
+그대로 따랐고, 실제로 읽어 보니 두 가지가 달랐습니다:
+
+1. **`MHCIIDataset`은 이름으로 조회하지 않습니다.** `(mhc_name, peptide_seq,
+   mhc_seq, score)` 튜플의 **3번째 원소를 그대로 인코딩**합니다. 이름으로 찾는 건
+   `get_binding_data` 쪽이고, data_list를 직접 만들면 서열이 우리 손에 있습니다.
+   그래서 swap은 튜플에 **바뀐 allele의 pseudo-sequence를 넣는 것**이 전부이고,
+   이름은 행 식별용 라벨입니다.
+2. **`yaml`이 아니라 `ruamel.yaml`** 입니다(venv에 pyyaml이 없습니다).
+
+규약 일치는 "같은 seed로 다시 뽑기"로 하지 **않았습니다.** 같은 seed면 아마 같겠지만,
+"아마"는 이 프로젝트가 출처 불명 숫자를 만들어 온 방식입니다. 대신:
+
+- swap 집합은 우리 쪽 `build_swaps`(복사본 아니라 **그 함수**)가 만든 목록을
+  `reports_swapset.tsv`로 **파일에 적어 넘깁니다**. 51,256행이 양쪽에서 같은 건
+  우연이 아니라 같은 파일이기 때문입니다.
+- 이동 판정도 양쪽 다 **같은 `shift_stats`** 를 통과합니다. 저쪽 스크립트는 core
+  인덱스만 적고, "peptide 밖 pick은 인덱스로"·"판정은 9-mer 문자열"은 우리 쪽에서
+  한 번만 구현돼 있습니다.
+- `report`는 받은 picks의 reference 행이 0..n−1 정확히 한 번씩인지, swap이 swap
+  집합과 **행 단위로** 같은지 검사하고, 다르면 숫자를 내지 않고 멈춥니다.
+
+**정렬 자가검증(이게 핵심입니다).** 같은 경로로 `binding.cartcell.txt` 36행을 다시
+점수 내서 `--mode binding` 로그의 pick과 대조 → **36/36 전부 일치**(29/36도 재현).
+score 인덱스와 peptide 인덱스가 어긋났으면 0.6027은 전부 무의미했을 텐데, 어긋나지
+않았습니다. 읽어 보니 `masks[:, None, -conv_out.shape[2]:]`의 꼬리 자르기가 정확히
+유효 시작점 `0..L−9`에 대응시킵니다 — 그래서 **저쪽은 peptide 밖 pick이 구조적으로
+불가능**합니다.
+
+> **재학습은 필요 없었습니다.** `--mode train`이 남긴 20개 모델을 `pooling=False`로
+> 다시 불러 forward만 합니다(57,663행 × 20 모델, 수 분). night_runner에 넣을 일이
+> 아니었습니다.
+
+**돌리는 법 (처음부터):**
+
+```bash
+cd codes/custom_codes
+python -I deepmhcii_swap.py emit                      # reports_swapset.tsv (+_pseudo)
+```
+
+```bash
+# 저쪽 venv에서, clone 밖에서. --selftest-binding은 빼지 마세요 -- 정렬이 깨지면
+# 아래 report의 숫자가 전부 조용히 틀립니다.
+"<DeepMHCII_clone>/.venv39/Scripts/python.exe" -I deepmhcii_swap_infer.py \
+  --clone "<DeepMHCII_clone>/DeepMHCII" \
+  --selftest-binding "<DeepMHCII_clone>/DeepMHCII/data/binding.cartcell.txt"
+```
+
+```bash
+python -I deepmhcii_swap.py report                    # 양쪽 나란히
+```
+
+> **`reports_swapset.tsv`와 `reports_deepmhcii_swap_picks.tsv`는 2.3 MB씩이라
+> `.gitignore`에 있습니다.** 다시 만들면 **같은 집합인지**만 확인하세요 — 비교가
+> 기대는 성질은 그것 하나입니다. sha256:
+>
+> ```
+> 8419137607adb42f522881c68041d53462c6ae1dd8b0cb030b9ec2532bc1e02a  reports_swapset.tsv
+> 69710f27fe1d9341067c36c83e9da0302803f91422fe75756cfee41500d67f92  reports_swapset_pseudo.tsv
+> c400c9dcdb2545c3dd4e6a664bcee6de3474835702ce1405fe23f4b5794843d2  reports_deepmhcii_swap_picks.tsv
+> ```
+>
+> 앞의 둘이 다르면 swap 집합이 바뀐 것이므로 **저쪽도 다시 점수 내야** 합니다.
+> (`report`가 행 단위로 검사해서 어긋나면 멈추지만, 체크섬이 더 빠릅니다.)
+
+#### B-2 저쪽 대응물 — 원래 지시 (2026-12-26 결정)
 
 지금 쓰면 저쪽 `Model` API를 추측하게 되고, 그건 이 프로젝트에서 이미 사고가 난
 패턴입니다. clone 한 뒤에 쓰되, 백지에서 시작하지 마세요 — **`--mode binding`이 이미
@@ -1072,8 +1190,15 @@ ablation 축은 이미 코드에 있습니다:
       거의 공짜"는 **틀렸습니다**(median +40%). 비용 대비 이득 문장이 양쪽 다
       바뀝니다.
 - [ ] **§7 routing 정량 서술 철회를 Discussion까지 전파** (§9에 "담당 밖, 아직 열려 있음")
+- [x] ~~**회의록 과제 — DeepMHCII 비교**~~ — 1차 완료 (2026-12-26). 성능·B-1·B-2
+      전부 `project_status.md` §5.16. **남은 것은 B-2의 교란 축 확장**(zero /
+      permute / unseen)뿐이고, 배관은 다 있습니다.
+- [ ] **§5.5 정정을 다른 절까지 전파** — "우리 core는 allele에 의존할 수 없다"는
+      서술이 `project_status.md` §1.2·§4.1에 남아 있는지 전수 확인. B-2 실측
+      (0.065 / 0.201 / 0.223)이 그 서술과 정면으로 충돌합니다.
 - [ ] **NetMHCIIpan-4.3 라이선스** — DTU 서버 접근 불가(HTTP 000)
-- [ ] **DeepMHCII 사전학습 가중치 공개 여부 확인**
+- [x] ~~**DeepMHCII 사전학습 가중치 공개 여부 확인**~~ — 불필요해졌습니다. clone을
+      우리 데이터로 직접 학습시켰고(train 1.2 h), 그게 오히려 공정 비교입니다.
 - [ ] **선행 연구가 core 식별을 어떻게 평가하는지 문헌 조사** — 우리 `same_core_rate` +
       열거 기반 chance level(A/B)이 통용되는 방식인지, 우리가 새로 세운 기준인지.
       후자면 그 자체가 contribution입니다.

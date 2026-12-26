@@ -2737,6 +2737,139 @@ seed는 dropout과 초기화를 바꿉니다. gradient 비가 바로 "fold 무�
 
 ---
 
+### 5.16 DeepMHCII 비교 — 실측 (2026-12-23 ~ 12-26)
+
+회의록 과제입니다. 설계와 함정은 `gpu_handoff.md` §5.5–5.7에 있고, 여기에는 숫자만
+적습니다. 저쪽은 clone을 우리 데이터로 **직접 학습**시켰습니다(공개 가중치 아님) —
+같은 25,628 train / 6,407 test / 같은 5-fold cv_id.
+
+#### (a) 성능 — 분류 칸을 500 nM로 다시 썼습니다
+
+§1.2가 경고한 그대로, 우리 `label`은 **8.71 nM**이고 DeepMHCII의 `CUTOFF`은
+**500 nM**이라 분류 지표를 그냥 맞대면 양성 비율이 7배 다른 두 수를 비교하게 됩니다.
+`threshold_sweep.py`로 저장된 체크포인트에 forward만 다시 걸어 양쪽 기준에서
+재계산했습니다(재학습 없음). **like-for-like 칸은 `reg_yhat` × 500 nM**입니다 —
+저쪽이 `get_auc`에 넘기는 것이 회귀 출력이기 때문입니다.
+
+`reg_yhat`, 500 nM, 5-fold 앙상블, 양성 2,297/6,407:
+
+| 선택 규칙 | phase2 | phase3 | no-routing | DeepMHCII |
+|---|---|---|---|---|
+| AUPRC (주 기준) AUROC | 0.8538 | **0.8707** | 0.8674 | **0.9085** |
+| composite AUROC | **0.8828** | 0.8744 | 0.8646 | — |
+| r 최대 AUROC | **0.8856** | 0.8790 | 0.8725 | — |
+
+> 🚨 **우리 세 arm의 순위가 선택 규칙에서 뒤집힙니다.** 주 기준에서는
+> phase3 − phase2 = **+0.0169** (p=.001)인데, composite에서는 **−0.0084** (p=.001),
+> r 최대에서는 **−0.0066** (p=.001)입니다. §5.10의 "선택 규칙이 결론의 부호를
+> 바꾼다"가 500 nM에서도 그대로 성립합니다. **DeepMHCII와의 격차(0.038)는 이 세
+> 규칙이 만드는 폭(0.032)보다 겨우 큽니다** — 비교를 인용할 때 규칙을 같이 적지
+> 않으면 무의미합니다.
+
+`cls_prob`를 500 nM 랭킹에 쓰면 pooled AUC가 0.69 수준으로 떨어집니다. 8.71 nM에서
+학습된 head라 당연하고, **비교표에 쓰면 안 되는 칸**입니다.
+
+8.71 nM(우리 기준)에서는 `reg_yhat` pooled AUC가 phase2 **0.9045** / phase3 0.8927 /
+no-routing 0.8945로 **phase2가 1위**입니다. DeepMHCII는 0.9354.
+
+#### (b) B-1 core 예측 — 저쪽이 이깁니다, 그리고 n=36으로도 유의합니다
+
+`binding.txt` 51행 중 평가 가능 36행(§5.5의 필터, 노출 train 15 / test 2 / unseen 19).
+core 정의는 §4.1의 3.1–3.2배 수치와 **같은 규칙**(fold 평균 `pos_prob` argmax)입니다.
+
+| | exact | chance 대비 | median \|offset\| |
+|---|---|---|---|
+| phase2 | 9/36 = 0.250 | 4.3× (A=0.0588) | 2.0 |
+| phase3 | 9/36 = 0.250 | 4.3× | 1.0 |
+| no-routing | 7/36 = 0.194 | 3.3× | 1.0 |
+| **DeepMHCII** | **29/36 = 0.806** | **13.7×** | — |
+
+McNemar(exact, two-sided), 짝지어서:
+
+```
+phase2    vs deepmhcii   discordant  2/22   p = 3.6e-05
+phase3    vs deepmhcii   discordant  2/22   p = 3.6e-05
+norouting vs deepmhcii   discordant  2/24   p = 1.0e-05
+phase2 vs phase3 / phase2 vs norouting / phase3 vs norouting   p = 1.000 / 0.688 / 0.625
+```
+
+§5.5는 "n=36이면 ±16 %p라 유의하지 않게 나오는 쪽이 기본값"이라고 **결과를 보기 전에**
+적어 뒀습니다. 그 예측은 **우리 세 arm 사이에서는 맞았고**(전부 p>0.6), DeepMHCII
+상대로는 **틀렸습니다** — 효과가 커서 36행으로도 갈립니다.
+
+> ⚠️ **다만 pooled 29/36을 그대로 인용하면 안 됩니다.** 노출로 쪼개면:
+>
+> | | train 15 | unseen 19 |
+> |---|---|---|
+> | phase2 / phase3 / no-routing | 3 / 3 / 3 | 5 / 6 / 4 |
+> | **DeepMHCII** | **15/15** | **12/19** |
+>
+> train 15행은 **양쪽 모두의 학습 데이터**에 들어 있는 peptide입니다. 거기서 저쪽은
+> 15/15, 우리는 3/15 — 저쪽이 core를 **외웁니다**. 그 15행이 pooled p값을 거의
+> 끌고 갑니다(train만: p=0.0005, 불일치 0/12).
+>
+> **unseen 19행만 보면 McNemar p = 0.065 (phase2) / 0.109 (phase3) / 0.039
+> (no-routing)** 입니다. 즉 일반화 성능만 떼어 보면 **이 표본으로는 판정 불가**이고,
+> "차이 없음"이 아닙니다. §5.5가 경고한 ±16 %p 구간이 바로 여기입니다.
+
+#### (c) B-2 allele swap — 이게 제일 중요한 숫자입니다
+
+라벨이 필요 없어 **test 6,407행 전체**, 행당 8개 swap, 총 **51,256 swap**에서 쟀습니다.
+같은 peptide의 allele만 바꿔 다시 core를 뽑고, **예측 9-mer가 달라진 비율**입니다.
+
+| | shift(9-mer) | 한 번이라도 움직인 행 | `cond_gate` (fold별) |
+|---|---|---|---|
+| phase2 | 0.0647 | 0.146 | 2.52, −3.78, 1.20, −1.18, −2.13 |
+| phase3 | 0.2010 | 0.419 | 7.87, −4.40, 5.03, −8.82, −8.52 |
+| no-routing | 0.2230 | 0.458 | 11.91, −5.29, 8.45, −7.15, −10.97 |
+| **DeepMHCII** | **0.6027** | **0.965** | (해당 없음 — `IConv`) |
+
+**§5.5의 원래 주장(우리 쪽 이동률은 설계상 정확히 0)은 틀렸습니다.** `CoreRegister`가
+`cond_gate * cos(mhc)`를 **softmax 이전에** 더하고 gpu600 세 config 전부
+`core_conditioning: true`이므로, 우리 core 선택도 allele에 의존합니다. 정정은
+`gpu_handoff.md` §5.5와 `allele_swap_core.py` docstring에 있습니다.
+
+측정 장치 둘, 숫자보다 먼저:
+
+- **zero-gate control: 세 arm 전부 정확히 0.000000.** `cond_gate`를 0으로 강제하면
+  이동이 완전히 사라집니다 — 즉 측정된 움직임은 conditioning 경로를 통해 온 것이지
+  배치·인코딩 차이가 아닙니다.
+- **저쪽 정렬 검증: 36행 pick을 `--mode binding` 로그와 대조해 36/36 전부 일치**
+  (29/36도 재현). score 인덱스와 peptide 인덱스가 어긋나지 않았다는 뜻이고, 이게
+  어긋났으면 아래 0.6027이 전부 무의미했습니다.
+- 양쪽 **같은 swap 집합**을 씁니다. 같은 seed로 다시 뽑은 게 아니라 우리 쪽
+  `build_swaps`가 만든 목록을 **파일로 넘겼고**, 이동 판정도 양쪽 다 같은
+  `shift_stats` 함수를 통과합니다. 규약이 우연히 같은 게 아니라 같은 구현입니다.
+
+읽기:
+
+- **저쪽 conditioning은 실제로 쓰입니다.** 0.60은 §6의 routing null(입력 의존 성분
+  9–12%)과 **반대 형태**의 결과입니다. `IConv`의 표본별 커널은 "할 수 있다"가 아니라
+  "한다"입니다.
+- **우리 것도 쓰이긴 합니다** — 0.065 / 0.201 / 0.223. 0이 아니고, `cond_gate` 크기
+  순서(phase2 < phase3 < no-routing)와 이동률 순서가 **일치**합니다. 다만 저쪽의
+  **1/3 수준**입니다.
+- **이동률만으로는 "옳게 움직인다"는 증거가 아닙니다** — 흔들리는 것과 맞게
+  움직이는 것은 다릅니다. 그 두 번째 조각은 (b)가 줍니다: 저쪽은 **더 민감하면서
+  동시에 더 정확**합니다(29/36 vs 7–9/36). 두 결과를 **같이** 인용해야 주장이 섭니다.
+- `shift(index)`가 `shift(9-mer)`와 **네 줄 모두 소수점까지 동일**합니다 — 인덱스는
+  움직였는데 문자열은 그대로인 경우가 한 건도 없다는 뜻입니다. 저쪽은 peptide 밖
+  pick이 구조적으로 불가능합니다(mask가 `[-32:]`로 잘려 유효 시작점 0..L−9에 정확히
+  대응). 우리 쪽 `swaps_with_empty_core`는 `reports_allele_swap_core.json`에 있습니다.
+
+#### (d) 아직 못 한 것
+
+- **B-2를 교란 축(zero / permute / unseen)으로 확장** — 지금 잰 건 swap 하나입니다.
+- **NetMHCIIpan-4.3** — 라이선스 미해결(§9).
+- 저쪽 **앙상블 20 vs 우리 5-fold** 교란은 `gpu_handoff.md` §5.0b에서 따로 다뤘습니다
+  (크기를 맞춰도 격차 0.031이 남습니다).
+
+산출물: `reports_threshold_sweep.json`, `reports_core_binding_eval.json`,
+`reports_deepmhcii_cores.tsv`, `reports_allele_swap_core.json`,
+`reports_deepmhcii_swap.json`, `reports_deepmhcii_selftest.tsv`.
+
+---
+
 ## 6. 결과 (3) — routing의 기여가 왜 이렇게 작은가 (메커니즘)
 
 > **제목 조정 (2026-12-05).** 이전 판은 "왜 기여가 **없는가**"였습니다. §5.10에서
@@ -3525,6 +3658,20 @@ fold별 매칭 지점 — 주 기준 250/351/459/457/507, r 최대 550/668/453/6
       전역에는 둔감한데 국소에 민감하면 "짧은 motif", 둘 다 둔감하면 "정말 조성만".
 - [ ] per-allele register 측정 — pseudo-sequence가 실서열이므로 이제 가능
 - [ ] register-shift 그림에 core-tracking 패널 추가
+
+**DeepMHCII 비교 — [x] 1차 완료 (2026-12-26, §5.16)**
+- [x] 성능: `reg_yhat` × 500 nM에서 pooled AUC 저쪽 **0.9085** vs 우리 최고 0.8707
+      (주 기준). 앙상블 크기를 맞춰도 **0.031 남음**.
+- [x] B-1 core 예측: 29/36 vs 9/9/7. McNemar p<1e-4이지만 **unseen 19행만 보면
+      p=0.039–0.109로 판정 불가** — pooled는 저쪽이 외운 train 15행이 끌고 갑니다.
+- [x] B-2 allele swap: 저쪽 이동률 **0.603** vs 우리 0.065/0.201/0.223.
+      zero-gate control 0.000000, 정렬 자가검증 36/36.
+- [ ] **B-2를 교란 축 전체로 확장** — zero / permute / unseen. 지금 잰 건 swap
+      하나뿐이고, `ablate_pseudo.py`에 축이 이미 있습니다. 저쪽 대응물도
+      `deepmhcii_swap_infer.py`에 pseudo-sequence만 바꿔 넣으면 되는 모양입니다.
+- [ ] **§5.5 정정을 §1.2·§4.1까지 전파** — "우리 core는 allele에 의존할 수 없다"는
+      서술이 다른 절에도 남아 있는지 전수 확인. §4.1의 core-tracking 해석이 이
+      정정으로 바뀌는지 특히 확인해야 합니다.
 
 **사람이 해야 하는 일**
 - [ ] NetMHCIIpan-4.3 라이선스 — DTU 서버가 이 환경에서 접근 불가(HTTP 000)
