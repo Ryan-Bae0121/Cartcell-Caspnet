@@ -908,7 +908,11 @@ python -I allele_swap_core.py --zero-gate-control        # 행당 8개 swap, tes
 ```bash
 python -I allele_swap_core.py --n-swaps 0                # 67개 allele 전부, 비용 8배
 python -I allele_swap_core.py --limit 500                # 모양만 빠르게
+python -I allele_swap_core.py --axes swap zero permute unseen --zero-gate-control
 ```
+
+> **교란 축 (2026-12-27 추가).** `--axes` 기본값은 `swap` 하나이고, 아래 결과표는
+> 그 축의 값입니다. 나머지 세 축의 설계와 실행법은 §7 할 일 목록에 있습니다.
 
 각 peptide의 **실제 allele로 뽑은 core가 기준**이고, allele을 다른 실제 allele로 바꿔
 다시 뽑아 **예측 9-mer가 달라진 비율**을 냅니다. 라벨이 필요 없으니 B-1의 36행이 아니라
@@ -1217,8 +1221,40 @@ ablation 축은 이미 코드에 있습니다:
       §5.5("남은 흠 — epoch 예산")도 닫았습니다.
 - [ ] **§7 routing 정량 서술 철회를 Discussion까지 전파** (§9에 "담당 밖, 아직 열려 있음")
 - [x] ~~**회의록 과제 — DeepMHCII 비교**~~ — 1차 완료 (2026-12-26). 성능·B-1·B-2
-      전부 `project_status.md` §5.16. **남은 것은 B-2의 교란 축 확장**(zero /
-      permute / unseen)뿐이고, 배관은 다 있습니다.
+      전부 `project_status.md` §5.16.
+- [ ] **B-2 교란 축 확장 — 배관 완료 (2026-12-27), 측정만 남았습니다.** 체크포인트가
+      있는 기계에서 아래를 돌리면 됩니다. 축마다 묻는 것이 다릅니다:
+      `swap`(다른 실제 allele, 측정 완료) / **`zero`**(MHC 입력 제거 — 이 경로가
+      core를 움직일 수 있는 **천장**) / `permute`(조성 유지, 포켓 위치 파괴) /
+      `unseen`(새 지문 — 재학습 없는 LOMO 근사).
+
+      ```bash
+      python -I allele_swap_core.py --axes swap zero permute unseen --zero-gate-control
+      # 저쪽은 축마다 한 번씩 (zero 는 대응물 없음)
+      python -I deepmhcii_swap.py emit   --axis permute --out reports_swapset_permute.tsv
+      #   ... 그 clone 의 venv 에서 deepmhcii_swap_infer.py ...
+      python -I deepmhcii_swap.py report --axis permute \
+          --picks reports_deepmhcii_swap_picks_permute.tsv \
+          --out reports_deepmhcii_swap_permute.json
+      ```
+
+      - **`zero`는 우리 쪽 전용**입니다. 올-제로 텐서에 대응하는 34-mer가 저쪽에
+        없습니다 — DeepMHCII의 padding 인덱스는 **학습된 임베딩 행**이지 0이 아니라,
+        `'0'`으로 채운 행은 저쪽에서 **부재가 아니라 값**입니다. `deepmhcii_swap.py`가
+        `--axis zero`를 아예 받지 않습니다.
+      - `--axes` 기본값은 **`swap` 하나**라, 인자 없이 돌리면 §5.16c 숫자가 그대로
+        나옵니다. `swap` 축은 기존 `build_swaps`를 **그대로 호출**해 목록이
+        bit-identical임을 확인했습니다.
+      - 출력에서 `swap`은 **arm 바로 밑에 그대로** 두고 축별 결과는
+        `arms[arm]["axes"][축]`에 넣었습니다 — §5.16c와 `deepmhcii_swap.py`가 읽는
+        자리를 축 확장이 조용히 옮기지 않게.
+      - **`--axis`·`--n-swaps`·`--limit`은 emit/report가 같아야** 합니다. 다르면
+        report가 행 단위 대조에서 멈춥니다(세 경우 다 확인). 우리 쪽 축이 아직
+        안 재졌으면 나란히 표에 `--`를 찍고 **빈칸과 숫자를 짝지어 인용하지 말라고**
+        알립니다.
+      - `--zero-gate-control`은 이제 **네 축 전부**에서 정확히 0을 요구합니다.
+        무작위 초기화 모델로 확인했습니다 — gate 2.0에서는 네 축 전부 움직이고
+        (`zero`가 가장 크게, 0.52), gate 0에서는 네 축 전부 `0.0000`입니다.
 - [x] ~~**§5.5 정정을 다른 절까지 전파**~~ — 완료 (2026-12-27). `project_status.md`
       §1.2·§1.3에는 그 서술이 **없었습니다**(§1.3은 이미 맞게 적혀 있었습니다).
       남아 있던 두 곳은 `ablate_pseudo.py`의 **런타임 print**(docstring만 고쳐져

@@ -48,7 +48,8 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from allele_swap_core import build_swaps, shift_stats  # noqa: E402
+from allele_swap_core import (SHARED_AXES, build_perturbations,  # noqa: E402
+                              shift_stats)
 from core_binding_eval import ARMS, _resolve  # noqa: E402
 
 DEFAULT_SEED = 20261226      # allele_swap_core's default; must not drift
@@ -66,13 +67,25 @@ def load_test():
             pseudo_seq)
 
 
+def _axis_or_die(axis):
+    if axis not in SHARED_AXES:
+        raise SystemExit(
+            f"axis {axis!r} has no faithful DeepMHCII counterpart, so a rate "
+            f"from it is not comparable to ours. Shared axes: "
+            f"{', '.join(SHARED_AXES)}. (`zero` is ours only -- their padding "
+            "index is a learned embedding row, not zeros, so a row of '0' is a "
+            "value over there and not an absence.)")
+
+
 def cmd_emit(args):
+    _axis_or_die(args.axis)
     peptides, alleles, pseudo_seq = load_test()
     if args.limit:
         peptides, alleles = peptides[:args.limit], alleles[:args.limit]
     all_alleles = sorted(pseudo_seq)
-    sw_pep, sw_al, sw_row = build_swaps(peptides, alleles, all_alleles,
-                                        args.n_swaps, args.seed)
+    sw_pep, sw_al, sw_row, extra = build_perturbations(
+        args.axis, peptides, alleles, all_alleles, pseudo_seq,
+        args.n_swaps, args.seed)
 
     with open(_resolve(args.out), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("row_idx\tpeptide\tallele\tkind\n")
@@ -84,20 +97,33 @@ def cmd_emit(args):
     # The pseudo-sequences go with it: their mhc_name_seq is built from the
     # clone's own .dat, and a swap that silently fell back to a different
     # spelling of the same allele would look like "no movement".
+    #
+    # For permute/unseen the "allele" is a synthetic name, and the sequence it
+    # stands for exists only here -- so it has to travel in this sidecar. The
+    # other side needs no change for that: deepmhcii_swap_infer resolves every
+    # name through this file and already dies on one it cannot find.
     pseudo_out = os.path.splitext(_resolve(args.out))[0] + "_pseudo.tsv"
     with open(pseudo_out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("allele\tpseudo_sequence\n")
         for a in all_alleles:
             fh.write(f"{a}\t{pseudo_seq[a]}\n")
+        for name in sorted(extra):
+            fh.write(f"{name}\t{extra[name]}\n")
 
-    print(f"rows {len(peptides)} | alleles {len(all_alleles)} | "
-          f"swaps {len(sw_pep)} | lines {len(peptides) + len(sw_pep)}")
+    print(f"axis {args.axis} | rows {len(peptides)} | alleles {len(all_alleles)}"
+          f"{f' + {len(extra)} synthetic' if extra else ''} | "
+          f"perturbations {len(sw_pep)} | lines {len(peptides) + len(sw_pep)}")
     print(f"wrote {args.out}")
     print(f"wrote {os.path.basename(pseudo_out)}")
 
 
 def cmd_report(args):
-    peptides, alleles, _ = load_test()
+    _axis_or_die(args.axis)
+    peptides, alleles, pseudo_seq = load_test()
+    # emit takes --limit, so report has to as well: without it a limited emit
+    # can only ever come back as "the two sides are not scoring the same rows".
+    if args.limit:
+        peptides, alleles = peptides[:args.limit], alleles[:args.limit]
 
     picks = pd.read_csv(_resolve(args.picks), sep="\t")
     for col in ("row_idx", "kind", "core_idx"):
@@ -115,9 +141,13 @@ def cmd_report(args):
         raise SystemExit("--picks reference rows are not 0..n-1 exactly once")
 
     # Re-emitted swap set must be the same list, in the same order: rebuild it
-    # and compare, rather than trusting the file's own ordering.
-    expected = build_swaps(peptides, alleles, sorted(set(picks["allele"])),
-                           args.n_swaps, args.seed)
+    # and compare, rather than trusting the file's own ordering. For the
+    # synthetic axes the names are generated, so rebuilding checks the NAMES
+    # line up; whether each name carried the right sequence is the sidecar's
+    # job, and the other side dies on a name it cannot resolve.
+    pool = sorted({a for a in picks["allele"] if not str(a).startswith("<")})
+    expected = build_perturbations(args.axis, peptides, alleles, pool,
+                                   pseudo_seq, args.n_swaps, args.seed)
     exp_row, exp_al = expected[2], expected[1]
     if len(sw_df) != len(exp_row):
         raise SystemExit(f"--picks has {len(sw_df)} swaps, the swap set has "
@@ -148,6 +178,7 @@ def cmd_report(args):
     payload = {"provenance": {
         "picks": os.path.basename(_resolve(args.picks)),
         "n_test_rows": len(peptides), "seed": args.seed,
+        "axis": args.axis,
         "swaps_per_row": args.n_swaps or "all",
         "core_rule": "argmax of the model-averaged per-position score, as "
                      "main.py get_binding_core does; shift judged by "
@@ -157,10 +188,19 @@ def cmd_report(args):
     if os.path.exists(ours_path):
         ours = json.load(open(ours_path))
         payload["ours"] = ours["arms"]
-        print("\nside by side -- shift rate on the 9-mer string:")
-        for arm, s in ours["arms"].items():
-            print(f"  {arm:10s} {s['shift_rate_pooled']:.4f}")
+        print(f"\nside by side -- axis {args.axis}, shift rate on the 9-mer string:")
+        missing = []
+        for arm, a in ours["arms"].items():
+            cell = a.get("axes", {}).get(args.axis)
+            if cell is None:
+                missing.append(arm)
+                print(f"  {arm:10s}     --   (not measured on this axis)")
+            else:
+                print(f"  {arm:10s} {cell['shift_rate_pooled']:.4f}")
         print(f"  {'deepmhcii':10s} {st['shift_rate_pooled']:.4f}")
+        if missing:
+            print(f"  -> re-run allele_swap_core.py --axes {args.axis} for "
+                  f"{', '.join(missing)} before quoting this side by side")
     else:
         print(f"\n(no {args.ours} yet, so ours is not shown)")
 
@@ -178,6 +218,7 @@ def main():
     e.add_argument("--n-swaps", type=int, default=DEFAULT_N_SWAPS)
     e.add_argument("--limit", type=int, default=0)
     e.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    e.add_argument("--axis", default="swap", choices=list(SHARED_AXES))
     e.set_defaults(fn=cmd_emit)
 
     r = sub.add_parser("report", help="score the picks that came back")
@@ -186,6 +227,9 @@ def main():
     r.add_argument("--out", default="reports_deepmhcii_swap.json")
     r.add_argument("--n-swaps", type=int, default=DEFAULT_N_SWAPS)
     r.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    r.add_argument("--axis", default="swap", choices=list(SHARED_AXES))
+    r.add_argument("--limit", type=int, default=0,
+                   help="must match the --limit the swap set was emitted with")
     r.set_defaults(fn=cmd_report)
 
     args = ap.parse_args()

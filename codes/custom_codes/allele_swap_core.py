@@ -76,6 +76,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from core_binding_eval import ARMS, build_for, core_at, _resolve  # noqa: E402
 from register_shift import encode_pep_at, load_models  # noqa: E402
+from mhc_pseudo import placeholder_pseudo  # noqa: E402
 from seq_encoding import PSEUDO_LEN, simple_blosum10_encode  # noqa: E402
 
 DEVICE = torch.device(os.environ.get("DEVICE") or
@@ -118,6 +119,75 @@ def build_swaps(peptides, alleles, all_alleles, n_swaps, seed):
             al_out.append(a)
             row_out.append(i)
     return pep_out, al_out, np.asarray(row_out)
+
+
+AXES = ("swap", "zero", "permute", "unseen")
+# Only these three have a faithful counterpart on the DeepMHCII side: each is a
+# real 34-mer over the 20 standard residues, which their ACIDS table encodes the
+# same way ours does. "zero" is ours only -- see build_perturbations.
+SHARED_AXES = ("swap", "permute", "unseen")
+
+
+def build_perturbations(axis, peptides, alleles, all_alleles, pseudo_seq,
+                        n_draws, seed):
+    """Perturbed (peptide, allele-key) pairs for one axis.
+
+    Returns ``(pep, key, row, extra_seq)``. ``key`` indexes a pseudo-sequence:
+    a real allele for ``swap``, a synthetic name for the rest, with
+    ``extra_seq`` carrying the sequence those names stand for. Keeping every
+    axis in that one shape is what lets the DeepMHCII side stay unchanged --
+    it already looks a name up in the sidecar.
+
+    The perturbations are built at the SEQUENCE level, not on the encoded
+    tensor, for the same reason. ``simple_blosum10_encode`` is per-position
+    independent, so permuting the 34-mer is identical to permuting the tensor's
+    columns (which is what ``ablate_pseudo.ablate`` does), but only the sequence
+    form can be handed to another model.
+
+    The axes, and what each one asks:
+
+    swap     a different REAL allele -- the question B-2 started with.
+    zero     the MHC input removed. A ceiling: no perturbation of this pathway
+             can move the core more than deleting its input does. OURS ONLY --
+             an all-zero tensor has no 34-mer that means the same thing to
+             DeepMHCII, whose padding index is a LEARNED embedding row, not
+             zeros, so a row of '0' there is a value and not an absence.
+    permute  the row's own residues, positions shuffled. Composition kept,
+             pocket geometry destroyed -- separates "which residues" from
+             "where they sit".
+    unseen   a fresh sha256 fingerprint: what an allele never seen in training
+             looks like to the model. Nearest thing to LOMO without retraining.
+    """
+    if axis == "swap":
+        pep, key, row = build_swaps(peptides, alleles, all_alleles,
+                                    n_draws, seed)
+        return pep, key, row, {}
+
+    rng = np.random.default_rng(seed)
+    pep_out, key_out, row_out, extra = [], [], [], {}
+    for i, (peptide, own) in enumerate(zip(peptides, alleles)):
+        if axis == "zero":
+            # Deterministic, so one draw is every draw. The empty sequence
+            # encodes to the all-zero tensor, which is ablate_pseudo's "zero".
+            draws = [("<zero>", "")]
+        elif axis == "permute":
+            seq = pseudo_seq[own]
+            draws = []
+            for d in range(n_draws):
+                perm = "".join(seq[j] for j in rng.permutation(len(seq)))
+                draws.append((f"<permute:{i}:{d}>", perm))
+        elif axis == "unseen":
+            draws = [(f"<unseen:{i}:{d}>",
+                      placeholder_pseudo(f"ABLATE*{int(rng.integers(10 ** 9)):09d}"))
+                     for d in range(n_draws)]
+        else:
+            raise ValueError(axis)
+        for name, seq in draws:
+            pep_out.append(peptide)
+            key_out.append(name)
+            row_out.append(i)
+            extra[name] = seq
+    return pep_out, key_out, np.asarray(row_out), extra
 
 
 def shift_stats(peptides, ref_idx, swap_rows, swap_idx):
@@ -163,7 +233,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--arms", nargs="*", default=list(ARMS))
     ap.add_argument("--n-swaps", type=int, default=8,
-                    help="swapped alleles per row; 0 means every other allele")
+                    help="draws per row; for `swap` that is swapped alleles, "
+                         "and 0 means every other allele")
+    ap.add_argument("--axes", nargs="*", default=["swap"], choices=list(AXES),
+                    help="perturbation axes to measure (default: swap only, "
+                         "which is what the committed numbers are)")
     ap.add_argument("--limit", type=int, default=0, help="first N test rows only")
     ap.add_argument("--seed", type=int, default=20261226)
     ap.add_argument("--batch-size", type=int, default=256)
@@ -183,10 +257,20 @@ def main():
 
     peptides = test["peptide"].astype(str).tolist()
     alleles = test["HLA"].astype(str).tolist()
-    sw_pep, sw_al, sw_row = build_swaps(peptides, alleles, all_alleles,
-                                        args.n_swaps, args.seed)
-    print(f"test rows {len(peptides)} | alleles {len(all_alleles)} | "
-          f"swaps {len(sw_pep)} | device {DEVICE}")
+
+    # One perturbation set per axis, built up front so a missing checkpoint
+    # cannot leave the axes built from different draws of the RNG.
+    axes = {}
+    for axis in args.axes:
+        pep, key, row, extra = build_perturbations(
+            axis, peptides, alleles, all_alleles, pseudo_seq,
+            args.n_swaps, args.seed)
+        axes[axis] = {"pep": pep, "key": key, "row": row,
+                      "seq": {**pseudo_seq, **extra}}
+    print(f"test rows {len(peptides)} | alleles {len(all_alleles)} | device {DEVICE}")
+    for axis, a in axes.items():
+        print(f"  axis {axis:8s} {len(a['pep']):7d} perturbations"
+              f"{'' if axis in SHARED_AXES else '   (ours only -- no DeepMHCII counterpart)'}")
 
     results = {}
     for arm in args.arms:
@@ -201,47 +285,68 @@ def main():
                  for m in models]
         conditioned = any(g is not None for g in gates)
 
-        ref = cores_for(models, peptides, alleles, pseudo_seq, args.batch_size)
-        sw = cores_for(models, sw_pep, sw_al, pseudo_seq, args.batch_size)
-        st = shift_stats(peptides, ref, sw_row, sw)
-        st["cond_gate_per_fold"] = gates
-        st["conditioned"] = conditioned
-        if not conditioned:
-            # mhc_dim=None: no pathway at all, so anything but 0 is a bug here.
-            assert st["shift_rate_pooled"] == 0.0, (
-                "an unconditioned arm shifted its core: pos_prob cannot depend "
-                "on the allele without cond_gate, so this is a bug in the "
-                "measurement, not a finding")
         print(f"  {arm:10s} folds {len(paths)}  conditioned={conditioned}  "
               f"gate {', '.join('n/a' if g is None else f'{g:.4f}' for g in gates)}")
-        print(f"             shift(9-mer) pooled {st['shift_rate_pooled']:.4f}  "
-              f"per-row {st['shift_rate_per_row_mean']:.4f}  "
-              f"rows ever shifting {st['rows_that_ever_shift']:.4f}  "
-              f"shift(index) {st['index_shift_rate_pooled']:.4f}")
+
+        ref = cores_for(models, peptides, alleles, pseudo_seq, args.batch_size)
+        per_axis = {}
+        for axis, a in axes.items():
+            st = shift_stats(peptides, ref,
+                             a["row"],
+                             cores_for(models, a["pep"], a["key"], a["seq"],
+                                       args.batch_size))
+            st["shared_with_deepmhcii"] = axis in SHARED_AXES
+            if not conditioned:
+                # mhc_dim=None: no pathway at all, so anything but 0 is a bug.
+                assert st["shift_rate_pooled"] == 0.0, (
+                    f"an unconditioned arm shifted its core on axis {axis}: "
+                    "pos_prob cannot depend on the allele without cond_gate, so "
+                    "this is a bug in the measurement, not a finding")
+            print(f"             {axis:8s} shift(9-mer) {st['shift_rate_pooled']:.4f}  "
+                  f"rows ever {st['rows_that_ever_shift']:.4f}  "
+                  f"shift(index) {st['index_shift_rate_pooled']:.4f}  "
+                  f"out-of-peptide {st['swaps_with_empty_core']:.4f}")
+            per_axis[axis] = st
 
         if args.zero_gate_control and conditioned:
             saved = [m.core.cond_gate.detach().clone() for m in models]
             for m in models:
                 m.core.cond_gate.data.zero_()
             ref0 = cores_for(models, peptides, alleles, pseudo_seq, args.batch_size)
-            sw0 = cores_for(models, sw_pep, sw_al, pseudo_seq, args.batch_size)
-            st0 = shift_stats(peptides, ref0, sw_row, sw0)
+            for axis, a in axes.items():
+                st0 = shift_stats(peptides, ref0, a["row"],
+                                  cores_for(models, a["pep"], a["key"], a["seq"],
+                                            args.batch_size))
+                per_axis[axis]["zero_gate_control"] = st0
+                ok = st0["shift_rate_pooled"] == 0.0
+                print(f"             {axis:8s} zero-gate control "
+                      f"{st0['shift_rate_pooled']:.6f}"
+                      f"  {'OK' if ok else 'FAILED -- the measurement is wrong'}")
+                if not ok:
+                    raise SystemExit(
+                        f"zero-gate control did not give 0 on axis {axis}; "
+                        "stopping rather than reporting a rate that may not be "
+                        "coming from the conditioning pathway")
             for m, g in zip(models, saved):
                 m.core.cond_gate.data.copy_(g)
-            st["zero_gate_control"] = st0
-            ok = st0["shift_rate_pooled"] == 0.0
-            print(f"             zero-gate control shift {st0['shift_rate_pooled']:.6f}"
-                  f"  {'OK' if ok else 'FAILED -- the measurement is wrong'}")
-            if not ok:
-                raise SystemExit("zero-gate control did not give 0; stopping "
-                                 "rather than reporting a rate that may not be "
-                                 "coming from the conditioning pathway")
-        results[arm] = st
+
+        # The swap axis stays at the top level: reports_allele_swap_core.json is
+        # already read that way by deepmhcii_swap.py and quoted that way in
+        # project_status 5.16c, and an axis sweep should not silently move the
+        # number those refer to.
+        entry = dict(per_axis.get("swap", {}))
+        entry["cond_gate_per_fold"] = gates
+        entry["conditioned"] = conditioned
+        entry["axes"] = per_axis
+        results[arm] = entry
 
     payload = {
         "provenance": {
             "n_test_rows": len(peptides), "n_alleles": len(all_alleles),
-            "n_swaps": len(sw_pep), "swaps_per_row": args.n_swaps or "all",
+            "axes": {a: len(v["pep"]) for a, v in axes.items()},
+            "shared_with_deepmhcii": list(SHARED_AXES),
+            "n_swaps": len(axes["swap"]["pep"]) if "swap" in axes else 0,
+            "swaps_per_row": args.n_swaps or "all",
             "seed": args.seed, "device": str(DEVICE),
             "core_rule": "argmax of fold-averaged pos_prob; shift judged on the "
                          "9-mer string, as in core_baseline/register_shift",

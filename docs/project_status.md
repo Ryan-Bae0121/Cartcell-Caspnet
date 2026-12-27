@@ -2881,7 +2881,29 @@ phase2 vs phase3 / phase2 vs norouting / phase3 vs norouting   p = 1.000 / 0.688
 
 #### (d) 아직 못 한 것
 
-- **B-2를 교란 축(zero / permute / unseen)으로 확장** — 지금 잰 건 swap 하나입니다.
+- **B-2를 교란 축(zero / permute / unseen)으로 확장** — 배관은 2026-12-27에 깔았고
+  (`allele_swap_core.py --axes`, `deepmhcii_swap.py --axis`) **측정만 남았습니다.**
+  체크포인트가 있는 기계에서 돌려야 합니다. 축별로 묻는 것이 다릅니다:
+
+  | 축 | 무엇을 바꾸나 | 무엇을 묻나 | 저쪽 대응물 |
+  |---|---|---|---|
+  | `swap` | 다른 **실제** allele | B-2가 처음 던진 질문 (측정 완료) | 있음 |
+  | `zero` | MHC 입력 제거 | **천장** — 이 경로가 core를 움직일 수 있는 최대치 | **없음** |
+  | `permute` | 자기 34-mer의 위치만 셔플 | 조성 대 **포켓 위치** | 있음 |
+  | `unseen` | 새 sha256 지문 | 미지 allele이 모델에 보이는 모습 (재학습 없는 LOMO 근사) | 있음 |
+
+  > **`zero`는 우리 쪽 전용입니다.** 올-제로 텐서에 대응하는 34-mer가 저쪽에
+  > 없습니다 — DeepMHCII의 padding 인덱스는 **학습된 임베딩 행**이지 0이 아니라서,
+  > `'0'`으로 채운 행은 저쪽에서 **부재가 아니라 값**입니다. `deepmhcii_swap.py`는
+  > `zero`를 아예 받지 않습니다(`--axis` choices에서 제외).
+
+  교란은 **텐서가 아니라 서열 수준**에서 만듭니다. `simple_blosum10_encode`가
+  위치별로 독립이라 34-mer를 셔플하는 것과 텐서 열을 셔플하는 것
+  (`ablate_pseudo.ablate`가 하는 것)이 **동일하다는 걸 확인했고**, 서열 형태라야
+  다른 모델에 넘길 수 있기 때문입니다. 넘기는 방법도 바뀌지 않았습니다 —
+  합성 축은 `<permute:i:d>` 같은 **합성 이름**과 그 서열을 sidecar에 함께 쓰고,
+  저쪽 `deepmhcii_swap_infer.py`는 이미 모든 이름을 sidecar에서 찾으므로
+  **저쪽 코드는 한 줄도 바뀌지 않습니다.**
 - **NetMHCIIpan-4.3** — 라이선스 미해결(§9).
 - 저쪽 **앙상블 20 vs 우리 5-fold** 교란은 `gpu_handoff.md` §5.0b에서 따로 다뤘습니다
   (크기를 맞춰도 격차 0.031이 남습니다).
