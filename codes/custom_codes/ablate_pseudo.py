@@ -173,6 +173,7 @@ def main():
           f"({dp.pseudo.n_placeholder} placeholder)")
 
     out = []
+    conditioned = {}
     for name, builder, arch, n_out in [("phase2", build_phase2, cfg["phase2_arch"], 3),
                                        ("phase3", build_phase3, cfg["phase3_arch"], 5)]:
         ckpt = os.path.join(ckpt_dir, f"{name}_lomo_{safe}.pt")
@@ -180,7 +181,11 @@ def main():
             print(f"  {name}: no checkpoint at {ckpt}, skipping")
             continue
         model = builder(arch).to(DEVICE)
-        model.load_state_dict(torch.load(ckpt, map_location=DEVICE))
+        sd = torch.load(ckpt, map_location=DEVICE)
+        model.load_state_dict(sd)
+        # Read it off the weights, not off the config: the checkpoint is the
+        # only authority on whether THIS arm has a conditioning path.
+        conditioned[name] = any(k.endswith("core.cond_gate") for k in sd)
         pred_path = os.path.join(reports, f"{name}_pred_{safe}.tsv")
         saved = pd.read_csv(pred_path, sep="\t") if os.path.exists(pred_path) else None
         out.append(run_phase(name, model, dp, args.allele, test_idx,
@@ -214,15 +219,26 @@ def main():
                    "MHC branch does move the predictions")
         print(f"        -> {verdict}")
         if core_min > 0.95:
-            print("        -> register choice is peptide-only. Note the cause is ARCHITECTURAL, "
-                  "not the placeholders:\n"
-                  "           common.CoreRegister.forward(x) scores positions from the peptide "
-                  "feature map alone\n"
-                  "           and mhc_vec is fused only AFTER the core is selected, so pos_prob "
-                  "cannot depend on\n"
-                  "           the allele even with real pseudo-sequences. Conditioning "
-                  "CoreRegister on mhc_vec is\n"
-                  "           a prerequisite for any allele-dependent register-shift claim.")
+            # CORRECTION 2026-12-27. This used to print that the cause is
+            # ARCHITECTURAL -- that CoreRegister scores positions from the
+            # peptide alone and fuses mhc_vec only after the core is picked, so
+            # pos_prob could not depend on the allele. That is false for a
+            # conditioned checkpoint: models/common.py adds
+            # cond_gate * cos(mhc_proj(mhc_vec), feat) to the score BEFORE the
+            # softmax. Printing it from a run that MEASURED a near-frozen core
+            # was the worst place for it -- it dressed a measurement as a
+            # derivation, so the number looked like it needed no explanation.
+            print("        -> the predicted core barely moves on this held-out allele.")
+            if conditioned.get(phase) is False:
+                print("           This arm has no cond_gate (mhc_dim=None), so pos_prob is "
+                      "peptide-only by construction.")
+            else:
+                print("           NOT by construction: core_conditioning puts the allele into "
+                      "the score before the\n"
+                      "           softmax, and allele_swap_core.py measures 6.5-22% of swaps "
+                      "moving the core on test.\n"
+                      "           A near-frozen core HERE is a finding about this held-out "
+                      "allele, not an architecture fact.")
 
     out_path = args.out or os.path.join(reports, f"pseudo_ablation_{safe}.csv")
     df.to_csv(out_path, index=False)
