@@ -2983,6 +2983,12 @@ phase2 vs phase3 / phase2 vs norouting / phase3 vs norouting   p = 1.000 / 0.688
 **축을 바꿔도 격차의 방향은 같고, `permute`에서 가장 벌어집니다** (저쪽 ÷ 우리
 최대 arm): `swap` 2.70× → `unseen` 3.42× → `permute` **4.38×**.
 
+> **분모는 `no-routing`입니다** — 우리 세 arm 중 가장 많이 움직이는 쪽, 즉 격차를
+> 가장 작게 보이게 하는 선택입니다. 헤드라인 arm인 **phase3를 분모로 쓰면
+> `swap` 3.00× → `unseen` 3.84× → `permute` 4.99×**로 커집니다. 어느 쪽을 쓰든
+> 순서는 같고 `permute`가 가장 넓지만, **배수를 인용할 때는 분모를 같이
+> 적으세요.** §5.10이 선택 규칙에서 겪은 것과 같은 종류의 함정입니다.
+
 ##### (iii) `unseen`은 LOMO가 아닙니다 — 선을 긋습니다
 
 `unseen`은 새 sha256 지문을 pseudo-sequence 자리에 넣어 **학습에서 본 적 없는
