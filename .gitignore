@@ -55,3 +55,14 @@ codes/custom_codes/deepmhcii_input/
 # which is the one property the comparison depends on.
 codes/custom_codes/reports_swapset.tsv
 codes/custom_codes/reports_deepmhcii_swap_picks.tsv
+
+# The same, per perturbation axis (2026-12-27). permute/unseen carry 51,256
+# SYNTHETIC pseudo-sequences, so their `_pseudo.tsv` sidecar is 2.6 MB of
+# generated sequence rather than the 68 real alleles -- regenerable from the
+# same seed and not worth tracking. sha256 for all of them: gpu_handoff.md 5.5.
+codes/custom_codes/reports_swapset_permute.tsv
+codes/custom_codes/reports_swapset_permute_pseudo.tsv
+codes/custom_codes/reports_swapset_unseen.tsv
+codes/custom_codes/reports_swapset_unseen_pseudo.tsv
+codes/custom_codes/reports_deepmhcii_swap_picks_permute.tsv
+codes/custom_codes/reports_deepmhcii_swap_picks_unseen.tsv

@@ -1020,6 +1020,19 @@ python -I deepmhcii_swap.py report                    # 양쪽 나란히
 > c400c9dcdb2545c3dd4e6a664bcee6de3474835702ce1405fe23f4b5794843d2  reports_deepmhcii_swap_picks.tsv
 > ```
 >
+> 교란 축 두 개도 같은 이유로 제외돼 있습니다 (2026-12-27 측정분). `permute`/`unseen`의
+> `_pseudo.tsv`는 68개 실제 allele **뒤에 51,256개 합성 서열이 붙어** 2.6 MB입니다 —
+> 그래서 `swap`과 달리 sidecar도 추적하지 않습니다.
+>
+> ```
+> d9bd9b7240a9493e25e88e6dd4c067761ac3864ae7f74c58b192bb91238bf763  reports_swapset_permute.tsv
+> afd162e7c9d0a058addcdfbde2a05332e76a2f0ffa38efe908351b228d816c79  reports_swapset_permute_pseudo.tsv
+> ff13d8b8356d699c8950c1299d38ecb010ae6973cc50bac59f24d21433779669  reports_swapset_unseen.tsv
+> b293ebe16699161fb1a624c7288445e84d666c0975478623d35e0eb95fd7195e  reports_swapset_unseen_pseudo.tsv
+> a2fcbc0c6f66a7f51724481d6e6254c41ec1ce12a978045a5574b29b6a5d8e5d  reports_deepmhcii_swap_picks_permute.tsv
+> 91193a310585376cbf6785ad9e6748dd6ad7383671835261055b11c054d894d9  reports_deepmhcii_swap_picks_unseen.tsv
+> ```
+>
 > 앞의 둘이 다르면 swap 집합이 바뀐 것이므로 **저쪽도 다시 점수 내야** 합니다.
 > (`report`가 행 단위로 검사해서 어긋나면 멈추지만, 체크섬이 더 빠릅니다.)
 
@@ -1222,39 +1235,68 @@ ablation 축은 이미 코드에 있습니다:
 - [ ] **§7 routing 정량 서술 철회를 Discussion까지 전파** (§9에 "담당 밖, 아직 열려 있음")
 - [x] ~~**회의록 과제 — DeepMHCII 비교**~~ — 1차 완료 (2026-12-26). 성능·B-1·B-2
       전부 `project_status.md` §5.16.
-- [ ] **B-2 교란 축 확장 — 배관 완료 (2026-12-27), 측정만 남았습니다.** 체크포인트가
-      있는 기계에서 아래를 돌리면 됩니다. 축마다 묻는 것이 다릅니다:
-      `swap`(다른 실제 allele, 측정 완료) / **`zero`**(MHC 입력 제거 — 이 경로가
-      core를 움직일 수 있는 **천장**) / `permute`(조성 유지, 포켓 위치 파괴) /
-      `unseen`(새 지문 — 재학습 없는 LOMO 근사).
+- [x] ~~**B-2 교란 축 확장**~~ — **측정 완료 (2026-12-27).** 배관 `c3cd6c3`,
+      결과는 `project_status.md` **§5.16d**. 전부 추론, 재학습 없음 — 우리 쪽
+      24회 forward 약 7분, 저쪽 축당 약 1.5분. 게이트 셋 다 통과했습니다:
+      zero-gate 대조 **12개 전부 `0.000000`**, `swap` 축이 §5.16c와 **비트 동일**,
+      저쪽 정렬 자가검증 **36/36 일치**(두 축 모두).
+
+      | 축 | phase2 | phase3 | no-routing | DeepMHCII |
+      |---|---|---|---|---|
+      | `swap` | 0.0647 | 0.2010 | 0.2230 | **0.6027** |
+      | `zero` | 0.0654 | 0.1963 | 0.2337 | `--` (대응물 없음) |
+      | `permute` | 0.0432 | 0.1547 | 0.1760 | **0.7715** |
+      | `unseen` | 0.0626 | 0.2054 | 0.2304 | **0.7878** |
+
+      실측이 바꾼 것 둘:
+
+      - 🚨 **`zero`는 천장이 아니었습니다.** phase3에서 `swap` 1.02× / `unseen`
+        1.05×로 넘습니다. `mhc_proj`가 **bias 있는 `nn.Linear`**라 올-제로 입력도
+        `cos`를 0으로 만들지 못합니다 — `zero`는 conditioning을 끄는 게 아니라
+        bias가 만드는 **한 점에 고정**하는 것이고, 고정된 한 점이 51,256개 점의
+        상한일 이유는 없습니다. 다만 초과분(0.0047)은 `zero` 자신의 표준오차
+        (≈0.0050) 안쪽이라, 쓸 수 있는 문장은 "초과됐다"가 아니라
+        **"천장이라는 증거가 없다"**입니다. 위 `--zero-gate-control`(게이트를 0으로)
+        쪽은 여전히 정확히 0이고, 그게 진짜 바닥입니다.
+      - **`permute`가 `swap`의 0.67–0.79×** (저쪽은 1.28×) — 0이 아니라 `swap` 쪽에
+        가깝습니다. **조성이 아니라 포켓 위치를 쓰고 있다**는 뜻입니다.
+      - `unseen`은 **LOMO가 아닙니다.** 68 allele 전부로 학습된 가중치 그대로이고
+        합성 지문은 분포 밖입니다 — 선을 긋고 쓰세요(§5.16d (iii)).
+
+      **돌리는 법** — 다른 축(예: 실제 allele 하나를 완전히 빼는 LOMO 근사)을 더
+      재려면 같은 순서입니다. 우리 쪽은 한 번에 끝나고, 저쪽은 축마다
+      emit → infer → report 세 단계입니다:
 
       ```bash
+      cd codes/custom_codes
       python -I allele_swap_core.py --axes swap zero permute unseen --zero-gate-control
-      # 저쪽은 축마다 한 번씩 (zero 는 대응물 없음)
-      python -I deepmhcii_swap.py emit   --axis permute --out reports_swapset_permute.tsv
-      #   ... 그 clone 의 venv 에서 deepmhcii_swap_infer.py ...
+
+      # 저쪽은 축마다 한 번씩 (zero 는 대응물 없음 -- 스크립트가 거부합니다)
+      python -I deepmhcii_swap.py emit --axis permute --out reports_swapset_permute.tsv
+      "<DeepMHCII_clone>/.venv39/Scripts/python.exe" -I deepmhcii_swap_infer.py \
+        --clone "<DeepMHCII_clone>/DeepMHCII" \
+        --swapset reports_swapset_permute.tsv \
+        --pseudo  reports_swapset_permute_pseudo.tsv \
+        --out     reports_deepmhcii_swap_picks_permute.tsv \
+        --selftest-binding "<DeepMHCII_clone>/DeepMHCII/data/binding.cartcell.txt" \
+        --selftest-out reports_deepmhcii_selftest_permute.tsv
       python -I deepmhcii_swap.py report --axis permute \
           --picks reports_deepmhcii_swap_picks_permute.tsv \
-          --out reports_deepmhcii_swap_permute.json
+          --out   reports_deepmhcii_swap_permute.json
       ```
 
-      - **`zero`는 우리 쪽 전용**입니다. 올-제로 텐서에 대응하는 34-mer가 저쪽에
-        없습니다 — DeepMHCII의 padding 인덱스는 **학습된 임베딩 행**이지 0이 아니라,
-        `'0'`으로 채운 행은 저쪽에서 **부재가 아니라 값**입니다. `deepmhcii_swap.py`가
-        `--axis zero`를 아예 받지 않습니다.
-      - `--axes` 기본값은 **`swap` 하나**라, 인자 없이 돌리면 §5.16c 숫자가 그대로
-        나옵니다. `swap` 축은 기존 `build_swaps`를 **그대로 호출**해 목록이
-        bit-identical임을 확인했습니다.
-      - 출력에서 `swap`은 **arm 바로 밑에 그대로** 두고 축별 결과는
-        `arms[arm]["axes"][축]`에 넣었습니다 — §5.16c와 `deepmhcii_swap.py`가 읽는
-        자리를 축 확장이 조용히 옮기지 않게.
       - **`--axis`·`--n-swaps`·`--limit`은 emit/report가 같아야** 합니다. 다르면
-        report가 행 단위 대조에서 멈춥니다(세 경우 다 확인). 우리 쪽 축이 아직
-        안 재졌으면 나란히 표에 `--`를 찍고 **빈칸과 숫자를 짝지어 인용하지 말라고**
-        알립니다.
-      - `--zero-gate-control`은 이제 **네 축 전부**에서 정확히 0을 요구합니다.
-        무작위 초기화 모델로 확인했습니다 — gate 2.0에서는 네 축 전부 움직이고
-        (`zero`가 가장 크게, 0.52), gate 0에서는 네 축 전부 `0.0000`입니다.
+        report가 행 단위 대조에서 멈춥니다(의도된 동작).
+      - `--selftest-binding`을 빼지 마세요. 36행 pick을 12/23 로그
+        (`reports_deepmhcii_cores.tsv`)와 대조해 **차이 0**이 나와야 그 축 숫자가
+        유효합니다. score 인덱스와 peptide 인덱스가 어긋나면 **조용히** 틀립니다.
+      - **저쪽 코드는 한 줄도 고치지 않습니다.** 합성 allele 이름과 서열은
+        `_pseudo.tsv` sidecar에 같이 실려 가고 `deepmhcii_swap_infer.py`는 이미 모든
+        이름을 거기서 찾습니다(못 찾으면 죽습니다). 측정 후 clone은
+        `git status --porcelain`으로 확인했고 **`??` 추가뿐, 수정된 upstream 파일
+        없습니다.**
+      - 우리 쪽 축이 아직 안 재졌으면 나란히 표에 `--`를 찍고 **빈칸과 숫자를
+        짝지어 인용하지 말라고** 알립니다 (`zero`가 지금 그 경우입니다).
 - [x] ~~**§5.5 정정을 다른 절까지 전파**~~ — 완료 (2026-12-27). `project_status.md`
       §1.2·§1.3에는 그 서술이 **없었습니다**(§1.3은 이미 맞게 적혀 있었습니다).
       남아 있던 두 곳은 `ablate_pseudo.py`의 **런타임 print**(docstring만 고쳐져

@@ -1,0 +1,306 @@
+{
+ "provenance": {
+  "picks": "reports_deepmhcii_swap_picks_unseen.tsv",
+  "n_test_rows": 6407,
+  "seed": 20261226,
+  "axis": "unseen",
+  "swaps_per_row": 8,
+  "core_rule": "argmax of the model-averaged per-position score, as main.py get_binding_core does; shift judged by allele_swap_core.shift_stats, the same function our arms went through"
+ },
+ "deepmhcii": {
+  "n_swaps": 51256,
+  "shift_rate_pooled": 0.7878492274075231,
+  "shift_rate_per_row_mean": 0.7878492274075231,
+  "rows_that_ever_shift": 0.9989074449820509,
+  "index_shift_rate_pooled": 0.7878492274075231,
+  "swaps_with_empty_core": 0.0,
+  "n_models": 20
+ },
+ "ours": {
+  "phase2": {
+   "n_swaps": 51256,
+   "shift_rate_pooled": 0.06465584516934603,
+   "shift_rate_per_row_mean": 0.06465584516934603,
+   "rows_that_ever_shift": 0.14609021382862494,
+   "index_shift_rate_pooled": 0.06465584516934603,
+   "swaps_with_empty_core": 0.07739581707507413,
+   "shared_with_deepmhcii": true,
+   "zero_gate_control": {
+    "n_swaps": 51256,
+    "shift_rate_pooled": 0.0,
+    "shift_rate_per_row_mean": 0.0,
+    "rows_that_ever_shift": 0.0,
+    "index_shift_rate_pooled": 0.0,
+    "swaps_with_empty_core": 0.07070391759013579
+   },
+   "cond_gate_per_fold": [
+    2.521456241607666,
+    -3.780066728591919,
+    1.1949527263641357,
+    -1.1798791885375977,
+    -2.1296143531799316
+   ],
+   "conditioned": true,
+   "axes": {
+    "swap": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.06465584516934603,
+     "shift_rate_per_row_mean": 0.06465584516934603,
+     "rows_that_ever_shift": 0.14609021382862494,
+     "index_shift_rate_pooled": 0.06465584516934603,
+     "swaps_with_empty_core": 0.07739581707507413,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.07070391759013579
+     }
+    },
+    "zero": {
+     "n_swaps": 6407,
+     "shift_rate_pooled": 0.06539722178866865,
+     "shift_rate_per_row_mean": 0.06539722178866865,
+     "rows_that_ever_shift": 0.06539722178866865,
+     "index_shift_rate_pooled": 0.06539722178866865,
+     "swaps_with_empty_core": 0.07913219915717185,
+     "shared_with_deepmhcii": false,
+     "zero_gate_control": {
+      "n_swaps": 6407,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.07070391759013579
+     }
+    },
+    "permute": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.04319494303105978,
+     "shift_rate_per_row_mean": 0.04319494303105978,
+     "rows_that_ever_shift": 0.09255501794911815,
+     "index_shift_rate_pooled": 0.04319494303105978,
+     "swaps_with_empty_core": 0.07536678632745435,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.07070391759013579
+     }
+    },
+    "unseen": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.06262681442172624,
+     "shift_rate_per_row_mean": 0.06262681442172624,
+     "rows_that_ever_shift": 0.1253316684875917,
+     "index_shift_rate_pooled": 0.06262681442172624,
+     "swaps_with_empty_core": 0.07720071796472608,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.07070391759013579
+     }
+    }
+   }
+  },
+  "phase3": {
+   "n_swaps": 51256,
+   "shift_rate_pooled": 0.20099110348056812,
+   "shift_rate_per_row_mean": 0.20099110348056812,
+   "rows_that_ever_shift": 0.41938504760418294,
+   "index_shift_rate_pooled": 0.20099110348056812,
+   "swaps_with_empty_core": 0.1338770095208366,
+   "shared_with_deepmhcii": true,
+   "zero_gate_control": {
+    "n_swaps": 51256,
+    "shift_rate_pooled": 0.0,
+    "shift_rate_per_row_mean": 0.0,
+    "rows_that_ever_shift": 0.0,
+    "index_shift_rate_pooled": 0.0,
+    "swaps_with_empty_core": 0.10113937880443265
+   },
+   "cond_gate_per_fold": [
+    7.869179725646973,
+    -4.39758825302124,
+    5.030219078063965,
+    -8.82158374786377,
+    -8.51726245880127
+   ],
+   "conditioned": true,
+   "axes": {
+    "swap": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.20099110348056812,
+     "shift_rate_per_row_mean": 0.20099110348056812,
+     "rows_that_ever_shift": 0.41938504760418294,
+     "index_shift_rate_pooled": 0.20099110348056812,
+     "swaps_with_empty_core": 0.1338770095208366,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.10113937880443265
+     }
+    },
+    "zero": {
+     "n_swaps": 6407,
+     "shift_rate_pooled": 0.19634774465428437,
+     "shift_rate_per_row_mean": 0.19634774465428437,
+     "rows_that_ever_shift": 0.19634774465428437,
+     "index_shift_rate_pooled": 0.19634774465428437,
+     "swaps_with_empty_core": 0.12548774777587013,
+     "shared_with_deepmhcii": false,
+     "zero_gate_control": {
+      "n_swaps": 6407,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.10113937880443265
+     }
+    },
+    "permute": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.15467457468393944,
+     "shift_rate_per_row_mean": 0.15467457468393944,
+     "rows_that_ever_shift": 0.31262681442172624,
+     "index_shift_rate_pooled": 0.15467457468393944,
+     "swaps_with_empty_core": 0.12658030279381927,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.10113937880443265
+     }
+    },
+    "unseen": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.20540034337443422,
+     "shift_rate_per_row_mean": 0.20540034337443422,
+     "rows_that_ever_shift": 0.3795848290931793,
+     "index_shift_rate_pooled": 0.20540034337443422,
+     "swaps_with_empty_core": 0.13075542375526766,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.10113937880443265
+     }
+    }
+   }
+  },
+  "norouting": {
+   "n_swaps": 51256,
+   "shift_rate_pooled": 0.22295926330575933,
+   "shift_rate_per_row_mean": 0.22295926330575933,
+   "rows_that_ever_shift": 0.4577805525206805,
+   "index_shift_rate_pooled": 0.22295926330575933,
+   "swaps_with_empty_core": 0.13165287966286873,
+   "shared_with_deepmhcii": true,
+   "zero_gate_control": {
+    "n_swaps": 51256,
+    "shift_rate_pooled": 0.0,
+    "shift_rate_per_row_mean": 0.0,
+    "rows_that_ever_shift": 0.0,
+    "index_shift_rate_pooled": 0.0,
+    "swaps_with_empty_core": 0.09926642734509131
+   },
+   "cond_gate_per_fold": [
+    11.907719612121582,
+    -5.2905683517456055,
+    8.449607849121094,
+    -7.150620460510254,
+    -10.969204902648926
+   ],
+   "conditioned": true,
+   "axes": {
+    "swap": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.22295926330575933,
+     "shift_rate_per_row_mean": 0.22295926330575933,
+     "rows_that_ever_shift": 0.4577805525206805,
+     "index_shift_rate_pooled": 0.22295926330575933,
+     "swaps_with_empty_core": 0.13165287966286873,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.09926642734509131
+     }
+    },
+    "zero": {
+     "n_swaps": 6407,
+     "shift_rate_pooled": 0.23365069455283283,
+     "shift_rate_per_row_mean": 0.23365069455283283,
+     "rows_that_ever_shift": 0.23365069455283283,
+     "index_shift_rate_pooled": 0.23365069455283283,
+     "swaps_with_empty_core": 0.13032620571250195,
+     "shared_with_deepmhcii": false,
+     "zero_gate_control": {
+      "n_swaps": 6407,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.09926642734509131
+     }
+    },
+    "permute": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.17603792726705167,
+     "shift_rate_per_row_mean": 0.17603792726705167,
+     "rows_that_ever_shift": 0.3402528484470111,
+     "index_shift_rate_pooled": 0.17603792726705167,
+     "swaps_with_empty_core": 0.12377087560480725,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.09926642734509131
+     }
+    },
+    "unseen": {
+     "n_swaps": 51256,
+     "shift_rate_pooled": 0.2303925394100203,
+     "shift_rate_per_row_mean": 0.2303925394100203,
+     "rows_that_ever_shift": 0.4145465896675511,
+     "index_shift_rate_pooled": 0.2303925394100203,
+     "swaps_with_empty_core": 0.1270290307476198,
+     "shared_with_deepmhcii": true,
+     "zero_gate_control": {
+      "n_swaps": 51256,
+      "shift_rate_pooled": 0.0,
+      "shift_rate_per_row_mean": 0.0,
+      "rows_that_ever_shift": 0.0,
+      "index_shift_rate_pooled": 0.0,
+      "swaps_with_empty_core": 0.09926642734509131
+     }
+    }
+   }
+  }
+ }
+}
